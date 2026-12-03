@@ -1,6 +1,7 @@
 using System.Text.Json;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services.Cli;
+using Microsoft.Extensions.Options;
 
 namespace FuseraftWeb.Tests;
 
@@ -67,5 +68,42 @@ public sealed class FuseraftCliTests
         Assert.Equal("File '/w/bad.yaml' is missing the top-level 'Orchestration' key.",
             FuseraftCli.Unwrapped("✗ File '/w/bad.yaml' is missing the \ntop-level 'Orchestration' key.\n"));
         Assert.Null(FuseraftCli.Unwrapped(" \n"));
+    }
+
+    // A stand-in fuseraft that exports chat "new", can't find chat "missing", and, like a fuseraft too old to
+    // export, ignores the options for anything else and prints its session table.
+    private static FuseraftCli ScriptedCli(string dir)
+    {
+        var script = Path.Combine(dir, "fuseraft");
+        File.WriteAllText(script, """
+            #!/bin/sh
+            case "$3" in
+              new) printf '# Chat\n' > "$5" ;;
+              missing) echo "REPL chat not found: missing" >&2; exit 1 ;;
+              *) echo "Session  Status" ;;
+            esac
+            """.Replace("\r\n", "\n"));
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return new FuseraftCli(Options.Create(new FuseraftCliOptions { Binary = script }));
+    }
+
+    [Fact]
+    public async Task ExportChat_ReadsWhatFuseraftWrote_NullFromOneTooOld_AndThrowsForAMissingChat()
+    {
+        if (OperatingSystem.IsWindows()) return; // runs a shell script as the fuseraft binary
+        var dir = Directory.CreateTempSubdirectory("fuseraft-cli-test-").FullName;
+        try
+        {
+            var cli = ScriptedCli(dir);
+
+            Assert.Equal("# Chat\n", await cli.ExportChatAsync("new"));
+            Assert.Null(await cli.ExportChatAsync("old"));
+            var error = await Assert.ThrowsAsync<FuseraftCliException>(() => cli.ExportChatAsync("missing"));
+            Assert.Contains("not found", error.Message);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

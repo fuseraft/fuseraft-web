@@ -101,6 +101,31 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
             throw new FuseraftCliException(FirstNonEmpty(stderr, stdout) ?? $"fuseraft {args.FirstOrDefault()} exited with code {exit}.");
     }
 
+    /// <summary>
+    /// One REPL chat as Markdown from <c>fuseraft sessions --export</c>: the transcript <c>/save</c> writes, with each tool
+    /// call's arguments and the start of its result. Null from a fuseraft too old to export, which ignores the option and
+    /// writes nothing, so the file it was asked for is what tells the two apart; a chat it can't find throws.
+    /// </summary>
+    public virtual async Task<string?> ExportChatAsync(string sessionId)
+    {
+        // Owner-only, since the transcript passes through it; gone again before this returns.
+        var dir = Directory.CreateTempSubdirectory("fuseraft-export-");
+        try
+        {
+            var file = Path.Combine(dir.FullName, "chat.md");
+            var (exit, stdout, stderr) = await ExecAsync(["sessions", "--export", sessionId, "--output", file]);
+            if (File.Exists(file))
+                return await File.ReadAllTextAsync(file);
+            if (exit != 0)
+                throw new FuseraftCliException(Unwrapped(stderr) ?? Unwrapped(stdout) ?? $"fuseraft sessions --export exited with code {exit}.");
+            return null;
+        }
+        finally
+        {
+            try { dir.Delete(recursive: true); } catch (IOException) { }
+        }
+    }
+
     /// <summary>Like <see cref="RunAsync(string[])"/>, in <paramref name="workingDirectory"/>; returns the lines it printed to stderr.</summary>
     public virtual async Task<IReadOnlyList<string>> RunInAsync(string workingDirectory, params string[] args)
     {

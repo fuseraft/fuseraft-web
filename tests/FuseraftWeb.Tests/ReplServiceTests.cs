@@ -599,7 +599,7 @@ public sealed class ReplServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Export_WritesTheChatAsMarkdown()
+    public async Task Export_WithoutFuseraftsTranscript_WritesWhatThePageShows()
     {
         var (repl, bob, key, bridge) = await ReadyChatAsync();
         repl.SendMessage(bob, key, "read it");
@@ -609,10 +609,65 @@ public sealed class ReplServiceTests : IDisposable
               .Send(End());
         await Wait.UntilAsync(() => repl.GetSession(bob, key)!.Status == ReplStatus.Idle, "the reply to end");
 
-        var md = repl.Export(bob, key)!;
+        var md = (await repl.ExportAsync(bob, key))!;
 
         Assert.Contains("## You\n\nread it", md);
         Assert.Contains("- `read_file` README.md ✓", md);
         Assert.Contains("It's a demo.", md);
+    }
+
+    [Fact]
+    public async Task Export_IsFuseraftsOwnTranscript_WhenItHasOne()
+    {
+        var (repl, bob, key, _) = await ReadyChatAsync();
+        var sessionId = repl.GetSession(bob, key)!.SessionId;
+        _cli.Export = id => id == sessionId ? "# From fuseraft\n" : null;
+
+        Assert.Equal("# From fuseraft\n", await repl.ExportAsync(bob, key));
+        Assert.Equal([sessionId], _cli.Exported);
+        Assert.Contains(bob.Home, _cli.Homes);
+    }
+
+    [Fact]
+    public async Task Export_OfAChatFuseraftHasNotSaved_WritesWhatThePageShows()
+    {
+        var (repl, bob, key, _) = await ReadyChatAsync();
+        repl.SendMessage(bob, key, "hello");
+        _cli.Export = id => throw new fuseraft.Web.Services.Cli.FuseraftCliException($"REPL chat not found: {id}");
+
+        var md = await repl.ExportAsync(bob, key);
+
+        Assert.Contains("## You\n\nhello", md);
+    }
+
+    [Fact]
+    public async Task Export_ACallThatNeverFinished_IsNotTicked()
+    {
+        var (repl, bob, key, bridge) = await ReadyChatAsync();
+        repl.SendMessage(bob, key, "build it");
+        bridge.Send(new { type = "tool_call", id = "c1", name = "shell_run", summary = "make" })
+              .Send(new { type = "token", text = "Building." })
+              .Send(End());
+        await Wait.UntilAsync(() => repl.GetSession(bob, key)!.Status == ReplStatus.Idle, "the reply to end");
+
+        var md = (await repl.ExportAsync(bob, key))!;
+
+        Assert.Contains("- `shell_run` make ✗", md);
+        Assert.DoesNotContain("make ✓", md);
+    }
+
+    [Fact]
+    public async Task Export_ShellOutputWithBackticks_StaysInItsOwnBlock()
+    {
+        var (repl, bob, key, bridge) = await ReadyChatAsync();
+        repl.SendMessage(bob, key, "!cat notes.md");
+        bridge.Send(new { type = "shell_start", command = "cat notes.md" })
+              .Send(new { type = "shell_output", text = "```js\nx()\n```" })
+              .Send(new { type = "shell_end" });
+        await Wait.UntilAsync(() => repl.GetSession(bob, key)!.Status == ReplStatus.Idle, "the command");
+
+        var md = (await repl.ExportAsync(bob, key))!;
+
+        Assert.Contains("````console\n$ cat notes.md\n```js\nx()\n```\n````\n", md);
     }
 }
