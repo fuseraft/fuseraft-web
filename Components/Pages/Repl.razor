@@ -763,7 +763,7 @@ else
 
     private async Task ExportAsync()
     {
-        if (_activeSessionId is null || ReplService.Export(Current.User, _activeSessionId) is not { } markdown) return;
+        if (_activeSessionId is null || await ReplService.ExportAsync(Current.User, _activeSessionId) is not { } markdown) return;
         var id = ReplService.GetSession(Current.User, _activeSessionId)?.SessionId ?? "chat";
         await JS.InvokeVoidAsync("fuseraftChat.download", $"fuseraft-chat-{id}.md", markdown);
     }

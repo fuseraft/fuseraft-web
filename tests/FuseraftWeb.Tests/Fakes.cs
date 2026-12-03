@@ -27,6 +27,16 @@ internal sealed class FakeCli() : FuseraftCli(Options.Create(new FuseraftCliOpti
 
     public override Task<Version?> VersionAsync() => Task.FromResult(Version);
 
+    /// <summary>What <see cref="ExportChatAsync"/> answers for a chat ID; null by default, as a fuseraft too old to export.</summary>
+    public Func<string, string?> Export { get; set; } = _ => null;
+    public List<string> Exported { get; } = [];
+
+    public override Task<string?> ExportChatAsync(string sessionId)
+    {
+        Exported.Add(sessionId);
+        return Task.FromResult(Export(sessionId));
+    }
+
     public override FuseraftCli ForHome(string home)
     {
         Homes.Add(home);

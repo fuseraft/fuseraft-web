@@ -861,10 +861,28 @@ public sealed class ReplService : IDisposable
         }
     }
 
-    /// <summary>The chat as Markdown, for a download.</summary>
-    public string? Export(WebUser user, string key)
+    /// <summary>
+    /// The chat as Markdown, for a download: the transcript fuseraft itself writes, with every tool call's arguments and
+    /// the start of its result. A chat fuseraft hasn't saved yet, or a fuseraft too old to export, gets this page's own.
+    /// </summary>
+    public async Task<string?> ExportAsync(WebUser user, string key)
     {
         if (GetSession(user, key) is not { } s) return null;
+        try
+        {
+            if (await _cli.ForHome(user.Home).ExportChatAsync(s.SessionId) is { } exported)
+                return exported;
+        }
+        catch (FuseraftCliException)
+        {
+            // Not saved yet: the page still has what was said.
+        }
+        return ExportShown(s);
+    }
+
+    // What the page shows of the chat: its messages, and each tool call's name and summary.
+    private static string ExportShown(ActiveReplSession s)
+    {
         var md = new System.Text.StringBuilder();
         md.Append($"# fuseraft chat {s.SessionId}\n\n");
         md.Append($"{s.ModelId}{(s.Cwd is null ? "" : $" · `{s.Cwd}`")} · exported {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm} UTC\n");
@@ -889,7 +907,7 @@ public sealed class ReplService : IDisposable
                         {
                             ReplTextPart t     => t.Text + "\n",
                             ReplThinkingPart t => $"\n> *Thinking:* {t.Text.ReplaceLineEndings(" ")}\n\n",
-                            ReplToolPart t     => $"\n- `{t.Name}`{(t.Summary is { Length: > 0 } sum ? $" {sum}" : "")} {(t.Ok == false ? "✗" : "✓")}\n\n",
+                            ReplToolPart t     => $"\n- `{t.Name}`{(t.Summary is { Length: > 0 } sum ? $" {sum}" : "")} {t.Ok switch { true => "✓", false => "✗", null => "· didn't finish" }}\n\n",
                             _                  => "",
                         });
                     if (m.Changes.Count > 0)
@@ -897,7 +915,10 @@ public sealed class ReplService : IDisposable
                     break;
                 case "shell":
                     var run = m.Parts.OfType<ReplShellPart>().FirstOrDefault();
-                    md.Append($"```console\n$ {m.Text}\n{run?.Output}```\n");
+                    var shown = $"$ {m.Text}\n{run?.Output}";
+                    // Longer than any run of backticks in the output, so nothing in it can end the block early.
+                    var fence = new string('`', Math.Max(3, LongestRun(shown, '`') + 1));
+                    md.Append($"{fence}console\n{shown.TrimEnd('\n')}\n{fence}\n");
                     break;
                 default:
                     md.Append("> ").Append(m.Text.ReplaceLineEndings("\n> ")).Append('\n');
@@ -905,6 +926,14 @@ public sealed class ReplService : IDisposable
             }
         }
         return md.ToString();
+    }
+
+    private static int LongestRun(string text, char c)
+    {
+        int longest = 0, run = 0;
+        foreach (var ch in text)
+            longest = Math.Max(longest, run = ch == c ? run + 1 : 0);
+        return longest;
     }
 
     // ── Queries ──────────────────────────────────────────────────────────────
