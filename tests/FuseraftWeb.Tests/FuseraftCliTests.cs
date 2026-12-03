@@ -106,4 +106,20 @@ public sealed class FuseraftCliTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task ASandboxedUser_CantStartMoreThanTheirShare()
+    {
+        var sandbox = new fuseraft.Web.Services.Sandbox.Sandbox(Options.Create(
+            new fuseraft.Web.Services.Sandbox.SandboxOptions { Enabled = true, MaxRunning = 1 }));
+        if (!sandbox.Enabled) return;
+        var cli  = new FuseraftCli(Options.Create(new FuseraftCliOptions()), sandbox: sandbox);
+        var user = new fuseraft.Web.Services.Users.WebUser { Id = "b", UserName = "b", Home = "/nonexistent/b" };
+        using var running = sandbox.TryTakeSlot("b");
+
+        var ex = await Assert.ThrowsAsync<FuseraftCliException>(() => cli.ForUser(user).StartBridgeAsync(["repl", "--vscode"]));
+
+        Assert.Contains("already have 1", ex.Message);
+        Assert.Equal(1, sandbox.Running("b"));
+    }
 }

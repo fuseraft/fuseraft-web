@@ -59,7 +59,7 @@ public sealed class SessionHostService : IDisposable
     {
         try
         {
-            var sessions = await _cli.ForHome(user.Home).ListAsync<WireSession>("sessions", "--all", "--json");
+            var sessions = await _cli.ForUser(user).ListAsync<WireSession>("sessions", "--all", "--json");
             foreach (var s in sessions.OrderByDescending(s => s.LastUpdatedAt).Take(100))
                 _sessions.TryAdd(s.SessionId, FromHistory(s, user.Id));
             SessionListChanged?.Invoke();
@@ -107,7 +107,7 @@ public sealed class SessionHostService : IDisposable
         WireSessionDetail detail;
         try
         {
-            detail = await _cli.ForHome(owner.Home).ItemAsync<WireSessionDetail>("sessions", "--show", sessionId, "--json");
+            detail = await _cli.ForUser(owner).ItemAsync<WireSessionDetail>("sessions", "--show", sessionId, "--json");
         }
         catch (FuseraftCliException) when (existing is null)
         {
@@ -168,7 +168,7 @@ public sealed class SessionHostService : IDisposable
         var keys = await _profiles.For(owner).KeyEnvironmentAsync();
         var tag  = new BridgeTag { Kind = Kind, OwnerId = owner.Id, StartedAt = existing?.StartedAt ?? DateTimeOffset.UtcNow };
         if (cwd is not null) tag.Extra["cwd"] = cwd;
-        var proc = await _cli.ForHome(owner.Home).StartBridgeAsync(args, cwd, keys, tag);
+        var proc = await _cli.ForUser(owner).StartBridgeAsync(args, cwd, keys, tag);
         return await AdoptAsync(owner.Id, proc, cwd, existing, tag.StartedAt);
     }
 
@@ -374,7 +374,7 @@ public sealed class SessionHostService : IDisposable
             throw new InvalidOperationException("Cancel the session before deleting it.");
 
         var owner = _users.Find(s.OwnerId) ?? user;
-        await _cli.ForHome(owner.Home).RunAsync("sessions", "--delete", sessionId);
+        await _cli.ForUser(owner).RunAsync("sessions", "--delete", sessionId);
         _sessions.TryRemove(sessionId, out _);
         SessionListChanged?.Invoke();
     }

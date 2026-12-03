@@ -185,4 +185,17 @@ public sealed class RelayTests : IAsyncLifetime
         public Task<int> WaitForExitAsync() => bridge.WaitForExitAsync();
         public void Kill() => bridge.Kill();
     }
+
+    [Fact]
+    public void StartInfo_WithOnlyEnvironment_KeepsJustThoseVariables()
+    {
+        var meta = new RelayMeta { Command = "bwrap", Args = ["--", "fuseraft"] };
+
+        var only = ProcessChild.StartInfo(meta, "FUSERAFT_HOME,ANTHROPIC_API_KEY");
+        var all  = ProcessChild.StartInfo(meta, null);
+
+        Assert.False(only.Environment.ContainsKey("PATH"));
+        Assert.All(only.Environment.Keys, k => Assert.Contains(k, new[] { "FUSERAFT_HOME", "ANTHROPIC_API_KEY" }));
+        Assert.True(all.Environment.ContainsKey("PATH"));
+    }
 }

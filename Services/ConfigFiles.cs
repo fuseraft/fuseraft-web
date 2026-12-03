@@ -22,9 +22,28 @@ public sealed class ConfigFiles(WorkspaceAccess access)
     {
         var full = Checked(path);
         if (!File.Exists(full)) return new(full, "", null);
-        var bytes = await File.ReadAllBytesAsync(full);
-        if (bytes.Length > MaxBytes) throw new InvalidOperationException($"{Path.GetFileName(full)} is too large to edit here.");
+        var bytes = await ReadCheckedAsync(full);
         return new(full, Encoding.UTF8.GetString(bytes), Stamp(bytes));
+    }
+
+    /// <summary>
+    /// The file's bytes, once the file actually opened is known to be inside the user's roots: a link swapped in after
+    /// <see cref="Checked"/> looked would otherwise be followed.
+    /// </summary>
+    private async Task<byte[]> ReadCheckedAsync(string full)
+    {
+        await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, useAsync: true);
+        CheckOpened(stream, full);
+        if (stream.Length > MaxBytes) throw new InvalidOperationException($"{Path.GetFileName(full)} is too large to edit here.");
+        var bytes = new byte[stream.Length];
+        await stream.ReadExactlyAsync(bytes);
+        return bytes;
+    }
+
+    private void CheckOpened(FileStream stream, string full)
+    {
+        if (RealPath.Of(stream.SafeFileHandle) is { } opened && !access.AllowsReal(opened))
+            throw new UnauthorizedAccessException($"{Path.GetFileName(full)} leads outside your workspaces.");
     }
 
     /// <summary>
@@ -39,15 +58,21 @@ public sealed class ConfigFiles(WorkspaceAccess access)
 
         if (!overwrite)
         {
-            var current = File.Exists(full) ? Stamp(await File.ReadAllBytesAsync(full)) : null;
+            var current = File.Exists(full) ? Stamp(await ReadCheckedAsync(full)) : null;
             if (current != expectedStamp) throw new ConfigFileConflictException(full);
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        // Written beside the file and renamed over it: a rename replaces a link rather than writing where it points, and
+        // fails if the folder was swapped for a link since, because the new folder has no such temp file.
         var temp = Path.Combine(Path.GetDirectoryName(full)!, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            await File.WriteAllBytesAsync(temp, bytes);
+            await using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+            {
+                CheckOpened(stream, full);
+                await stream.WriteAsync(bytes);
+            }
             File.Move(temp, full, overwrite: true);
         }
         finally { File.Delete(temp); }

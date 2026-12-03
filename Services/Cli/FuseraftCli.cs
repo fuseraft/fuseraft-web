@@ -30,7 +30,8 @@ public interface IBridgeProcess : IDisposable
 /// (docs/protocol.md in fuseraft-cli) rather than linking fuseraft's assemblies. Sessions and chats run through
 /// relays (<see cref="RelayHost"/>) so they outlive the server.
 /// </summary>
-public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptions>? web = null, Mcp.McpServerStore? mcp = null)
+public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptions>? web = null, Mcp.McpServerStore? mcp = null,
+    Sandbox.Sandbox? sandbox = null)
 {
     private readonly RelayLauncher? _relays = web is null ? null : new RelayLauncher(web.Value.ResolvedDataDirectory);
 
@@ -44,8 +45,17 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
     /// <summary>The <c>FUSERAFT_HOME</c> every command runs against; null means fuseraft's own default.</summary>
     public string? Home { get; private init; }
 
+    /// <summary>The account whose sandbox every command runs in; null when commands aren't sandboxed.</summary>
+    public WebUser? SandboxedUser { get; private init; }
+
     /// <summary>This CLI, running every command against <paramref name="home"/>: one user's sessions, memory and schedule.</summary>
-    public virtual FuseraftCli ForHome(string home) => new(options, web, mcp) { Home = home };
+    public virtual FuseraftCli ForHome(string home) => new(options, web, mcp, sandbox) { Home = home };
+
+    /// <summary>This CLI for <paramref name="user"/>: their fuseraft home, and their sandbox when they have one.</summary>
+    public virtual FuseraftCli ForUser(WebUser user) =>
+        sandbox?.Applies(user) == true
+            ? new(options, web, mcp, sandbox) { Home = user.Home, SandboxedUser = user }
+            : ForHome(user.Home);
 
     public async Task<List<T>> ListAsync<T>(params string[] args)
     {
@@ -113,7 +123,7 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
         try
         {
             var file = Path.Combine(dir.FullName, "chat.md");
-            var (exit, stdout, stderr) = await ExecAsync(["sessions", "--export", sessionId, "--output", file]);
+            var (exit, stdout, stderr) = await ExecAsync(["sessions", "--export", sessionId, "--output", file], extraBinds: [dir.FullName]);
             if (File.Exists(file))
                 return await File.ReadAllTextAsync(file);
             if (exit != 0)
@@ -147,27 +157,84 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
     public virtual async Task<IBridgeProcess> StartBridgeAsync(IEnumerable<string> args, string? workingDirectory = null,
         IReadOnlyDictionary<string, string>? environment = null, BridgeTag? tag = null)
     {
-        if (tag is null || _relays is null) return StartBridge(args, workingDirectory, environment);
+        var slot = TakeSlot();
+        try
+        {
+            if (tag is null || _relays is null) return Counted(StartBridge(args, workingDirectory, environment), slot);
 
+            var env = CommandEnvironment(environment);
+            if (SandboxedUser is { } user)
+            {
+                var wrapped = sandbox!.Wrap(Binary, args, workingDirectory, user, env);
+                return Counted(await _relays.StartAsync(wrapped.Command, wrapped.Args, null, wrapped.Environment, tag, onlyEnvironment: true), slot);
+            }
+            return Counted(await _relays.StartAsync(Binary, args, workingDirectory, env, tag), slot);
+        }
+        catch
+        {
+            slot?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>A place among the sandboxed user's running chats and sessions, or throws when they have all they may.</summary>
+    private IDisposable? TakeSlot() =>
+        SandboxedUser is { } user
+            ? sandbox!.TryTakeSlot(user.Id) ?? throw new FuseraftCliException(
+                $"You already have {sandbox.Options.MaxRunning} chats or sessions running, as many as this server allows. Close one first.")
+            : null;
+
+    private static IBridgeProcess Counted(IBridgeProcess process, IDisposable? slot) =>
+        slot is null ? process : new SlottedBridge(process, slot);
+
+    /// <summary>Gives back its slot once the process exits or the server lets go of it.</summary>
+    private sealed class SlottedBridge : IBridgeProcess
+    {
+        private readonly IBridgeProcess _inner;
+        private readonly IDisposable _slot;
+
+        public SlottedBridge(IBridgeProcess inner, IDisposable slot)
+        {
+            _inner = inner;
+            _slot  = slot;
+            _ = inner.WaitForExitAsync().ContinueWith(_ => slot.Dispose(), TaskScheduler.Default);
+        }
+
+        public TextReader Output => _inner.Output;
+        public TextWriter Input  => _inner.Input;
+        public string StderrTail => _inner.StderrTail;
+        public Task<int> WaitForExitAsync() => _inner.WaitForExitAsync();
+        public void Kill() => _inner.Kill();
+
+        public void Dispose()
+        {
+            _inner.Dispose();
+            _slot.Dispose();
+        }
+    }
+
+    /// <summary>What every command this CLI runs gets in its environment besides <paramref name="extra"/>.</summary>
+    private Dictionary<string, string> CommandEnvironment(IReadOnlyDictionary<string, string>? extra)
+    {
         var env = new Dictionary<string, string>(McpEnvironment());
-        foreach (var (k, v) in environment ?? new Dictionary<string, string>()) env[k] = v;
+        foreach (var (k, v) in extra ?? new Dictionary<string, string>()) env[k] = v;
         if (Home is not null)
         {
             Directory.CreateDirectory(Home);
             env["FUSERAFT_HOME"] = Home;
         }
-        return await _relays.StartAsync(Binary, args, workingDirectory, env, tag);
+        return env;
     }
 
     /// <summary>The relayed processes a previous server left running, with what each one is.</summary>
     public virtual async Task<IReadOnlyList<(BridgeTag Tag, IBridgeProcess Process)>> ReattachBridgesAsync() =>
-        _relays is null ? [] : [.. (await _relays.ReattachAsync()).Select(r => (r.Tag, (IBridgeProcess)r.Bridge))];
+        _relays is null ? [] : [.. (await _relays.ReattachAsync()).Select(r =>
+            (r.Tag, sandbox?.Enabled == true ? Counted(r.Bridge, sandbox.TakeSlotAnyway(r.Tag.OwnerId)) : (IBridgeProcess)r.Bridge))];
 
     public virtual IBridgeProcess StartBridge(IEnumerable<string> args, string? workingDirectory = null,
         IReadOnlyDictionary<string, string>? environment = null)
     {
-        var psi = StartInfo(args, workingDirectory);
-        foreach (var (k, v) in environment ?? new Dictionary<string, string>()) psi.Environment[k] = v;
+        var psi = StartInfo(args, workingDirectory, environment);
         try
         {
             return new BridgeProcess(Process.Start(psi)!);
@@ -227,11 +294,12 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
                 $"The installed fuseraft speaks protocol version {v.GetInt32()}, but this fuseraft-web speaks version {ProtocolVersion}. Install matching versions.");
     }
 
-    /// <summary>The MCP servers added on the MCP servers page, for every fuseraft this server starts.</summary>
+    /// <summary>The MCP servers added on the MCP servers page, for every fuseraft this server starts; a sandbox gets no tokens.</summary>
     private IReadOnlyDictionary<string, string> McpEnvironment() =>
-        mcp?.Environment() ?? new Dictionary<string, string>();
+        mcp?.Environment(withTokens: SandboxedUser is null) ?? new Dictionary<string, string>();
 
-    private ProcessStartInfo StartInfo(IEnumerable<string> args, string? workingDirectory)
+    private ProcessStartInfo StartInfo(IEnumerable<string> args, string? workingDirectory,
+        IReadOnlyDictionary<string, string>? environment = null, IEnumerable<string>? extraBinds = null)
     {
         var psi = new ProcessStartInfo(Binary)
         {
@@ -241,22 +309,20 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
             UseShellExecute        = false,
         };
         if (!string.IsNullOrWhiteSpace(workingDirectory)) psi.WorkingDirectory = workingDirectory;
-        if (Home is not null)
-        {
-            Directory.CreateDirectory(Home);
-            psi.Environment["FUSERAFT_HOME"] = Home;
-        }
-        foreach (var (k, v) in McpEnvironment()) psi.Environment[k] = v;
         foreach (var a in args) psi.ArgumentList.Add(a);
+        var env = CommandEnvironment(environment);
+        if (SandboxedUser is { } user)
+            sandbox!.Apply(psi, user, env, extraBinds);
+        else
+            foreach (var (k, v) in env) psi.Environment[k] = v;
         return psi;
     }
 
     private async Task<(int Exit, string Stdout, string Stderr)> ExecAsync(string[] args, string? workingDirectory = null,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null, IEnumerable<string>? extraBinds = null)
     {
-        var psi = StartInfo(args, workingDirectory);
+        var psi = StartInfo(args, workingDirectory, environment, extraBinds);
         psi.RedirectStandardInput = false;
-        foreach (var (k, v) in environment ?? new Dictionary<string, string>()) psi.Environment[k] = v;
         Process proc;
         try
         {

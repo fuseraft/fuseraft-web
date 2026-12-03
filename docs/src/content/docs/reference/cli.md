@@ -1,6 +1,6 @@
 ---
 title: Command line
-description: Running the server, checking its version, and managing accounts with fuseraft-web users.
+description: Running the server, checking its version, and managing accounts and invite codes from a shell.
 ---
 
 ## The server
@@ -53,6 +53,24 @@ Set `FUSERAFT_WEB_PASSWORD` to skip the password prompt. Passwords are at least 
 last admin can't be demoted, disabled or removed.
 
 This is also how to recover a locked-out admin: `passwd` them, or `add` a new admin.
+
+## `fuseraft-web invites`
+
+Make and revoke [invite codes](/fuseraft-web/deploy/public-server/#invite-codes), which let someone
+create a non-admin account at `/signup`. Like `users`, it works on the server's data directory, also
+while the server runs.
+
+```bash
+fuseraft-web invites list
+fuseraft-web invites add [--uses <n>] [--days <n>] [--note <text>]
+fuseraft-web invites revoke <id>
+```
+
+| Command | |
+|---|---|
+| `list` | Every code's ID, uses, expiry and note. Codes themselves aren't kept |
+| `add` | Make a code, printed once. `--uses` defaults to 1; without `--days` it never expires |
+| `revoke` | Delete a code, by the ID `list` shows |
 
 ## `fuseraft-web relay`
 

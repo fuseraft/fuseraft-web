@@ -87,28 +87,30 @@ public static class WorkspaceFiles
     /// The uncommitted changes to <paramref name="path"/> (relative to <paramref name="root"/>) as a unified diff, against
     /// the last commit, or the whole file when git doesn't track it yet. Null with a reason when there's none to show.
     /// </summary>
-    public static async Task<(string? Diff, string? Reason)> DiffAsync(string root, string path)
+    /// <param name="sandbox">Rewrites each git command to run in the user's sandbox, when they have one: a repository's own
+    /// config and attributes can name programs for git to run.</param>
+    public static async Task<(string? Diff, string? Reason)> DiffAsync(string root, string path, Action<ProcessStartInfo>? sandbox = null)
     {
         var full = Path.GetFullPath(path, Path.GetFullPath(root));
         var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (!full.StartsWith(rootFull, StringComparison.Ordinal))
             return (null, "That file is outside the chat's workspace.");
 
-        var (code, inside, _) = await GitAsync(root, "rev-parse", "--is-inside-work-tree");
+        var (code, inside, _) = await GitAsync(sandbox, root, "rev-parse", "--is-inside-work-tree");
         if (code != 0 || inside.Trim() != "true")
             return (null, "The workspace isn't a git repository, so there's no earlier version to compare with.");
 
-        var (_, status, _) = await GitAsync(root, "status", "--porcelain", "--", full);
+        var (_, status, _) = await GitAsync(sandbox, root, "status", "--porcelain", "--", full);
         string diff;
         if (status.StartsWith("??"))
-            (_, diff, _) = await GitAsync(root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--", "/dev/null",
+            (_, diff, _) = await GitAsync(sandbox, root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--", "/dev/null",
                 Path.GetRelativePath(root, full).Replace('\\', '/'));
         else
         {
-            var (headCode, _, _) = await GitAsync(root, "rev-parse", "--verify", "--quiet", "HEAD");
+            var (headCode, _, _) = await GitAsync(sandbox, root, "rev-parse", "--verify", "--quiet", "HEAD");
             (_, diff, _) = headCode == 0
-                ? await GitAsync(root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", full)
-                : await GitAsync(root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--cached", "--", full);
+                ? await GitAsync(sandbox, root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", full)
+                : await GitAsync(sandbox, root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--cached", "--", full);
         }
         return string.IsNullOrWhiteSpace(diff)
             ? (null, "No uncommitted changes: it matches the last commit.")
@@ -117,7 +119,7 @@ public static class WorkspaceFiles
 
     private const int MaxDiff = 400_000;
 
-    private static async Task<(int Code, string Stdout, string Stderr)> GitAsync(string cwd, params string[] args)
+    private static async Task<(int Code, string Stdout, string Stderr)> GitAsync(Action<ProcessStartInfo>? sandbox, string cwd, params string[] args)
     {
         var psi = new ProcessStartInfo("git")
         {
@@ -133,6 +135,7 @@ public static class WorkspaceFiles
         foreach (var a in args) psi.ArgumentList.Add(a);
         try
         {
+            sandbox?.Invoke(psi);
             using var proc = Process.Start(psi)!;
             var stdout = proc.StandardOutput.ReadToEndAsync();
             var stderr = proc.StandardError.ReadToEndAsync();

@@ -3,14 +3,26 @@
 @implements IDisposable
 @inject UserStore Store
 @inject CurrentUser Current
+@inject InviteStore Invites
+@inject fuseraft.Web.Services.Sandbox.Sandbox Sandbox
+@inject NavigationManager Nav
 
 <PageTitle>Users — Fuseraft</PageTitle>
 
 <div class="page-header">
     <h1>Users</h1>
     <p class="muted">Each account has its own fuseraft home: sessions, chats, memory, schedule and model profiles.
-        Non-admins can only pick workspaces under their roots. Everyone's agents run as this server's OS user,
-        so accounts separate people who trust each other, not strangers.</p>
+        Non-admins can only pick workspaces under their roots.
+        @if (Sandbox.Enabled)
+        {
+            <span>Non-admins' agents run in a sandbox that sees only their own home and workspaces and reaches only
+                allowed hosts, so this server can take accounts from people you don't know. Admins aren't sandboxed.</span>
+        }
+        else
+        {
+            <span>Everyone's agents run as this server's OS user, so accounts separate people who trust each other, not
+                strangers. Turn on <code>Fuseraft:Sandbox</code> before inviting strangers.</span>
+        }</p>
 </div>
 
 @if (_error is not null) { <div class="error-banner">@_error</div> }
@@ -116,28 +128,109 @@
     </div>
 </div>
 
+<h2 class="section-title">Invite codes</h2>
+<p class="muted">Anyone with a code can create a non-admin account at <code>/signup</code>, as many times as the code allows.
+    @if (!Sandbox.Enabled)
+    {
+        <strong>The sandbox is off, so invite only people you trust.</strong>
+    }</p>
+@if (_newCode is not null)
+{
+    <div class="card" style="max-width:720px; margin-bottom:12px">
+        <div class="card-body">
+            <p>Copy it now; it isn't shown again.</p>
+            <div class="mono"><strong>@_newCode</strong></div>
+            <div class="mono muted">@SignupLink(_newCode)</div>
+            <button class="btn btn-sm" style="margin-top:8px" @onclick="() => _newCode = null">Done</button>
+        </div>
+    </div>
+}
+@if (_invites.Count > 0)
+{
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Note</th><th>Used</th><th>Expires</th><th>Accounts</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var i in _invites)
+                {
+                    <tr>
+                        <td>@(i.Note ?? "—") @if (!i.IsUsable(DateTimeOffset.UtcNow)) { <span class="owner-pill">spent</span> }</td>
+                        <td>@i.Uses of @i.MaxUses</td>
+                        <td class="muted">@(i.Expires?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</td>
+                        <td class="muted">@string.Join(", ", i.UsedBy)</td>
+                        <td class="row-actions"><button class="btn btn-sm btn-danger" @onclick="() => Run(() => Invites.Revoke(i.Id))">Revoke</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+<div class="card" style="max-width:560px">
+    <div class="card-body">
+        <div class="form-row-2">
+            <div class="form-group">
+                <label class="form-label">Uses</label>
+                <input class="input" type="number" min="1" max="1000" @bind="_inviteUses" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Expires after (days)</label>
+                <input class="input" type="number" min="0" placeholder="never" @bind="_inviteDays" />
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Note</label>
+            <input class="input" placeholder="Who it's for" @bind="_inviteNote" />
+        </div>
+        <button class="btn btn-primary" @onclick="CreateInvite">Create invite code</button>
+    </div>
+</div>
+
 @code {
     private IReadOnlyList<WebUser> _users = [];
+    private IReadOnlyList<Invite> _invites = [];
+    private string? _newCode, _inviteNote;
+    private int _inviteUses = 1;
+    private int? _inviteDays = 7;
+
+    private string SignupLink(string code) => $"{Nav.BaseUri}signup?code={Uri.EscapeDataString(code)}";
+
+    private void CreateInvite() => Run(() =>
+    {
+        var (_, code) = Invites.Create(_inviteUses, _inviteDays is > 0 ? TimeSpan.FromDays(_inviteDays.Value) : null,
+            _inviteNote, Current.User.UserName);
+        _newCode    = code;
+        _inviteNote = null;
+    });
     private string? _error, _editRootsId, _editEmailId, _resetId, _deleteId;
     private string _rootsText = "", _emailText = "", _resetPassword = "", _newName = "", _newPassword = "";
     private bool _newAdmin;
 
     protected override void OnInitialized()
     {
-        _users = Store.All;
-        if (RendererInfo.IsInteractive) Store.Changed += OnChanged;
+        _users   = Store.All;
+        _invites = Invites.All;
+        if (RendererInfo.IsInteractive)
+        {
+            Store.Changed   += OnChanged;
+            Invites.Changed += OnChanged;
+        }
     }
 
-    private void OnChanged() => InvokeAsync(() => { _users = Store.All; StateHasChanged(); });
+    private void OnChanged() => InvokeAsync(() => { _users = Store.All; _invites = Invites.All; StateHasChanged(); });
 
-    public void Dispose() => Store.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Store.Changed   -= OnChanged;
+        Invites.Changed -= OnChanged;
+    }
 
     private void Run(Action action, Action? done = null)
     {
         _error = null;
         try { action(); done?.Invoke(); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { _error = ex.Message; }
-        _users = Store.All;
+        _users   = Store.All;
+        _invites = Invites.All;
     }
 
     private void EditRoots(WebUser u)

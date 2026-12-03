@@ -6,6 +6,7 @@
 @inject HitlBroker Broker
 @inject WorkspaceService WorkspaceService
 @inject WorkspaceAccess Access
+@inject fuseraft.Web.Services.Sandbox.Sandbox Sandbox
 @inject ModelCatalogService Catalog
 @inject IJSRuntime JS
 
@@ -707,7 +708,9 @@ else
         var cwd = ReplService.GetSession(Current.User, _activeSessionId!)?.Cwd;
         if (cwd is null) { _diffReason = "This chat has no workspace to compare in."; return; }
         StateHasChanged();
-        var (diff, reason) = await WorkspaceFiles.DiffAsync(cwd, path);
+        var me = Current.User;
+        var (diff, reason) = await WorkspaceFiles.DiffAsync(cwd, path,
+            Sandbox.Applies(me) ? psi => Sandbox.Apply(psi, me, new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" }) : null);
         if (_diffPath != path || _diffAt != at) return;
         _diff       = diff;
         _diffReason = reason;

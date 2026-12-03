@@ -93,4 +93,24 @@ public sealed class ConfigFilesTests : IDisposable
         Assert.Contains("too large", ex.Message);
         Assert.False(File.Exists(At("big.yaml")));
     }
+
+    [Fact]
+    public async Task LinksOutOfTheirRoots_CantBeReadOrWrittenThrough()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var mine  = Directory.CreateDirectory(At("mine")).FullName;
+        var other = Directory.CreateDirectory(At("other")).FullName;
+        File.WriteAllText(Path.Combine(other, "users.json"), "[]");
+        File.CreateSymbolicLink(Path.Combine(mine, "team.yaml"), Path.Combine(other, "users.json"));
+        Directory.CreateSymbolicLink(Path.Combine(mine, "data"), other);
+        var files = new ConfigFiles(WorkspaceAccess.For(new WebUser { Id = "b", UserName = "b", Home = "/h", WorkspaceRoots = [mine] }));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => files.ReadAsync(Path.Combine(mine, "team.yaml")));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            files.SaveAsync(Path.Combine(mine, "data", "users.json"), "[{\"isAdmin\":true}]", null, overwrite: true));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            files.SaveAsync(Path.Combine(mine, "team.yaml"), "x", null, overwrite: true));
+
+        Assert.Equal("[]", File.ReadAllText(Path.Combine(other, "users.json")));
+    }
 }

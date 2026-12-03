@@ -410,13 +410,50 @@ public sealed class ModelProfileService
     private static extern bool CredFree(IntPtr credential);
 }
 
-/// <summary>Each account's <see cref="ModelProfileService"/>, kept for the server's lifetime so their change events reach every tab.</summary>
-public sealed class ModelProfileRegistry
+/// <summary>
+/// Each account's <see cref="ModelProfileService"/>, kept for the server's lifetime so their change events reach every tab.
+/// A sandboxed account's agents can write to its fuseraft home, so its profiles and keys live in the data directory instead.
+/// </summary>
+public sealed class ModelProfileRegistry(Sandbox.Sandbox? sandbox = null, Microsoft.Extensions.Options.IOptions<Users.WebOptions>? web = null)
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ModelProfileService> _byUser = new();
 
     internal bool UseKeychain { get; init; } = true;
 
     public ModelProfileService For(fuseraft.Web.Services.Users.WebUser user) =>
-        _byUser.GetOrAdd(user.Id, _ => new ModelProfileService(user.Home, $"{user.Id}/", UseKeychain));
+        _byUser.GetOrAdd(user.Id, _ => new ModelProfileService(StoreFor(user), $"{user.Id}/", UseKeychain));
+
+    private string StoreFor(fuseraft.Web.Services.Users.WebUser user)
+    {
+        if (web is null) return user.Home;
+        // Once moved out they stay out, so making the account an admin later doesn't lose them.
+        var store = Path.Combine(web.Value.ResolvedDataDirectory, "profiles", user.Id);
+        if (Directory.Exists(store)) return store;
+        if (sandbox?.Applies(user) != true) return user.Home;
+        MoveOut(user.Home, store);
+        return store;
+    }
+
+    /// <summary>Takes profiles kept in a home before its account was sandboxed, leaving behind links an agent may have made.</summary>
+    private static void MoveOut(string home, string store)
+    {
+        Directory.CreateDirectory(store);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(store, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        try
+        {
+            if (IsPlainFile(Path.Combine(home, "model-profiles.json")))
+                File.Move(Path.Combine(home, "model-profiles.json"), Path.Combine(store, "model-profiles.json"));
+            var keys = new DirectoryInfo(Path.Combine(home, "profile-keys"));
+            if (keys.Exists && keys.LinkTarget is null)
+            {
+                Directory.CreateDirectory(Path.Combine(store, "profile-keys"));
+                foreach (var file in keys.GetFiles().Where(f => f.LinkTarget is null))
+                    file.MoveTo(Path.Combine(store, "profile-keys", file.Name));
+            }
+        }
+        catch (IOException) { }
+    }
+
+    private static bool IsPlainFile(string path) => new FileInfo(path) is { Exists: true, LinkTarget: null };
 }

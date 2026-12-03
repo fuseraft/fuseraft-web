@@ -11,9 +11,12 @@ public sealed class RelayLauncher(string dataDirectory)
 
     internal static TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>Runs <paramref name="command"/> in a relay of its own and connects to it.</summary>
+    /// <summary>
+    /// Runs <paramref name="command"/> in a relay of its own and connects to it. With <paramref name="onlyEnvironment"/>, the
+    /// command sees nothing but <paramref name="environment"/>, none of the server's own.
+    /// </summary>
     public async Task<RelayBridge> StartAsync(string command, IEnumerable<string> args, string? cwd,
-        IReadOnlyDictionary<string, string>? environment, BridgeTag tag)
+        IReadOnlyDictionary<string, string>? environment, BridgeTag tag, bool onlyEnvironment = false)
     {
         var id  = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
         var dir = Path.Combine(RelaysDir, id);
@@ -27,6 +30,8 @@ public sealed class RelayLauncher(string dataDirectory)
         // Secrets (profile keys) travel only in the environment, never in meta.json.
         var psi = SelfStartInfo(dir);
         foreach (var (k, v) in environment ?? new Dictionary<string, string>()) psi.Environment[k] = v;
+        if (onlyEnvironment)
+            psi.Environment[RelayHost.OnlyEnvironmentVariable] = string.Join(',', (environment ?? new Dictionary<string, string>()).Keys);
         try
         {
             using var _ = Process.Start(psi);

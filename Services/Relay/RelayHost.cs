@@ -33,6 +33,9 @@ public sealed class RelayHost : IAsyncDisposable
         _listener.Listen(4);
     }
 
+    /// <summary>Names the only variables the relayed command may see, for a sandboxed one; unset, it sees all of the relay's.</summary>
+    public const string OnlyEnvironmentVariable = "FUSERAFT_WEB_RELAY_ONLY_ENV";
+
     /// <summary>The relay process's entry point.</summary>
     public static async Task<int> RunAsync(string[] args)
     {
@@ -238,7 +241,11 @@ internal sealed class ProcessChild : IRelayChild
         _proc.StandardInput.AutoFlush = true;
     }
 
-    public static ProcessChild Start(RelayMeta meta)
+    public static ProcessChild Start(RelayMeta meta) =>
+        new(Process.Start(StartInfo(meta, Environment.GetEnvironmentVariable(RelayHost.OnlyEnvironmentVariable)))!);
+
+    /// <summary>How to start <paramref name="meta"/>'s command; with <paramref name="onlyEnvironment"/>, it sees only the variables that names.</summary>
+    internal static ProcessStartInfo StartInfo(RelayMeta meta, string? onlyEnvironment)
     {
         var psi = new ProcessStartInfo(meta.Command)
         {
@@ -250,7 +257,13 @@ internal sealed class ProcessChild : IRelayChild
         };
         if (!string.IsNullOrWhiteSpace(meta.Cwd)) psi.WorkingDirectory = meta.Cwd;
         foreach (var a in meta.Args) psi.ArgumentList.Add(a);
-        return new ProcessChild(Process.Start(psi)!);
+        if (onlyEnvironment is not null)
+        {
+            var keep = onlyEnvironment.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+            foreach (var name in psi.Environment.Keys.ToList())
+                if (!keep.Contains(name)) psi.Environment.Remove(name);
+        }
+        return psi;
     }
 
     public TextReader Output => _proc.StandardOutput;
