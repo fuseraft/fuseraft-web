@@ -45,12 +45,24 @@ public sealed class EgressProxyTests : IAsyncLifetime
         Directory.Delete(_dir, recursive: true);
     }
 
-    private async Task<(string Response, NetworkStream Stream)> RequestAsync(string head)
+    /// <summary>A refusal in full: the proxy closes the connection after it.</summary>
+    private async Task<string> RefusalAsync(string head)
+    {
+        var (_, stream) = await RequestAsync(head, readOnce: false);
+        await using (stream)
+        {
+            using var reader = new StreamReader(stream);
+            return await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+
+    private async Task<(string Response, NetworkStream Stream)> RequestAsync(string head, bool readOnce = true)
     {
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         await socket.ConnectAsync(new UnixDomainSocketEndPoint(_socket));
         var stream = new NetworkStream(socket, ownsSocket: true);
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+        if (!readOnce) return ("", stream);
         var buffer = new byte[4096];
         var read = await stream.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
         return (Encoding.UTF8.GetString(buffer, 0, read), stream);
@@ -88,8 +100,7 @@ public sealed class EgressProxyTests : IAsyncLifetime
     public async Task OtherRequests_AreRefusedWithAReason(string head, string status, string reason)
     {
         if (Unsupported) return;
-        var (response, stream) = await RequestAsync(head);
-        await stream.DisposeAsync();
+        var response = await RefusalAsync(head);
 
         Assert.StartsWith($"HTTP/1.1 {status}", response);
         Assert.Contains(reason, response);
@@ -105,8 +116,7 @@ public sealed class EgressProxyTests : IAsyncLifetime
         if (Unsupported) return;
         _resolves = [IPAddress.Parse(address)];
 
-        var (response, stream) = await RequestAsync("CONNECT github.com:443 HTTP/1.1\r\n\r\n");
-        await stream.DisposeAsync();
+        var response = await RefusalAsync("CONNECT github.com:443 HTTP/1.1\r\n\r\n");
 
         Assert.StartsWith("HTTP/1.1 403", response);
         Assert.Contains("private address", response);

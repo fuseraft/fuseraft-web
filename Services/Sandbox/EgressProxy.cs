@@ -181,8 +181,7 @@ public sealed class EgressProxy(IOptions<SandboxOptions> options, ILogger<Egress
         var text = status switch { 400 => "Bad Request", 403 => "Forbidden", _ => "Bad Gateway" };
         var head = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 {status} {text}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
-        await client.WriteAsync(head, ct);
-        await client.WriteAsync(body, ct);
+        await client.WriteAsync((byte[])[.. head, .. body], ct);
         await client.FlushAsync(ct);
     }
 

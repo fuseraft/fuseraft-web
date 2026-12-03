@@ -32,6 +32,7 @@ public sealed class SandboxTests : IDisposable
     [Fact]
     public void Applies_OnlyToNonAdmins_AndOnlyWhenEnabled()
     {
+        if (OperatingSystem.IsWindows()) return; // Sandboxing is Linux-only.
         Assert.True(Fake().Applies(User("bob")));
         Assert.False(Fake().Applies(User("root", admin: true)));
         Assert.False(Fake(enabled: false).Applies(User("bob")));
@@ -41,6 +42,7 @@ public sealed class SandboxTests : IDisposable
     [Fact]
     public void Wrap_BindsOnlyTheirHomeAndRoots_AndPassesNoServerEnvironment()
     {
+        if (OperatingSystem.IsWindows()) return; // Sandboxing is Linux-only.
         var bob = User("bob");
         var wrapped = Fake().Wrap("fuseraft", ["repl", "--vscode"], bob.WorkspaceRoots[0], bob,
             new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = "sk-bob" });
@@ -70,6 +72,7 @@ public sealed class SandboxTests : IDisposable
     [Fact]
     public void Wrap_DoesNotBindARootInsideTheirHomeTwice()
     {
+        if (OperatingSystem.IsWindows()) return; // Sandboxing is Linux-only.
         var bob = User("bob");
         bob.WorkspaceRoots = [Path.Combine(bob.Home, "work")];
 
