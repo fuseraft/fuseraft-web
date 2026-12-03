@@ -3,7 +3,7 @@ using fuseraft.Web.Services.Relay;
 namespace FuseraftWeb.Tests;
 
 /// <summary>A relay (in-process) and its server-side bridge, over a real Unix socket.</summary>
-public sealed class RelayTests : IAsyncDisposable
+public sealed class RelayTests : IAsyncLifetime
 {
     private readonly string _dir    = Directory.CreateTempSubdirectory("fuseraft-relay").FullName;
     private readonly string _socket = Path.Combine(Path.GetTempPath(), $"fwr-{Guid.NewGuid():N}"[..20] + ".sock");
@@ -11,7 +11,10 @@ public sealed class RelayTests : IAsyncDisposable
     private RelayHost? _host;
     private Task<int>? _run;
 
-    public async ValueTask DisposeAsync()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    // xUnit v2 ignores IAsyncDisposable on test classes; IAsyncLifetime is what makes this run.
+    public async Task DisposeAsync()
     {
         _child.Exit(0);
         if (_host is not null) await _host.DisposeAsync();

@@ -8,7 +8,7 @@ using fuseraft.Web.Services.Users;
 
 namespace FuseraftWeb.Tests;
 
-public sealed class EmailNotifierTests : IAsyncDisposable
+public sealed class EmailNotifierTests : IAsyncLifetime
 {
     private readonly HitlBroker _broker   = new();
     private readonly Accounts   _accounts = new();
@@ -39,7 +39,10 @@ public sealed class EmailNotifierTests : IAsyncDisposable
         _bob = WithEmail("bob", "bob@example.com");
     }
 
-    public async ValueTask DisposeAsync()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    // xUnit v2 ignores IAsyncDisposable on test classes; IAsyncLifetime is what makes this run.
+    public async Task DisposeAsync()
     {
         await _notifier.StopAsync(default);
         _notifications.Dispose();
