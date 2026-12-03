@@ -227,7 +227,7 @@ public sealed class ReplService : IDisposable
 
         try
         {
-            var bridge = await _cli.ForHome(user.Home).StartBridgeAsync(args, session.Cwd, env, tag);
+            var bridge = await _cli.ForUser(user).StartBridgeAsync(args, session.Cwd, env, tag);
             Attach(key, session, bridge);
         }
         catch (Exception ex)
@@ -870,7 +870,7 @@ public sealed class ReplService : IDisposable
         if (GetSession(user, key) is not { } s) return null;
         try
         {
-            if (await _cli.ForHome(user.Home).ExportChatAsync(s.SessionId) is { } exported)
+            if (await _cli.ForUser(user).ExportChatAsync(s.SessionId) is { } exported)
                 return exported;
         }
         catch (FuseraftCliException)
@@ -946,7 +946,7 @@ public sealed class ReplService : IDisposable
         _sessions.Values.Where(s => s.OwnerId == user.Id).OrderByDescending(s => s.StartedAt);
 
     public Task<List<WireReplSession>> ListSnapshotsAsync(WebUser user) =>
-        _cli.ForHome(user.Home).ListAsync<WireReplSession>("sessions", "--repl", "--json");
+        _cli.ForUser(user).ListAsync<WireReplSession>("sessions", "--repl", "--json");
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 

@@ -53,7 +53,7 @@ public sealed class ScheduleTicker(
         try
         {
             var started = DateTimeOffset.UtcNow;
-            var home    = cli.ForHome(user.Home);
+            var home    = cli.ForUser(user);
             var keys    = await profiles.For(user).KeyEnvironmentAsync();
             await home.RunAsync(keys, "schedule", "run");
             if (JobFinished is not null && AnyJobRewrittenSince(user, started))

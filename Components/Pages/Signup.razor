@@ -1,0 +1,55 @@
+@page "/signup"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject IOptions<AuthOptions> Auth
+@using Microsoft.Extensions.Options
+
+<PageTitle>Sign up — Fuseraft</PageTitle>
+
+<h1 class="auth-title">Create an account</h1>
+
+@if (!Auth.Value.LocalAccounts)
+{
+    <p class="muted">This server only signs people in through single sign-on. <a href="login">Sign in</a> instead.</p>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+    <p class="muted">You need an invite code from this server's admin. You'll bring your own model provider's API key
+        once you're in.</p>
+    <form method="post" action="account/signup">
+        <AntiforgeryToken />
+        <div class="form-group">
+            <label class="form-label" for="code">Invite code</label>
+            <input class="input mono" id="code" name="code" value="@Code" autocomplete="off" required
+                   autofocus="@string.IsNullOrEmpty(Code)" />
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="userName">Username</label>
+            <input class="input" id="userName" name="userName" autocomplete="username" required
+                   autofocus="@(!string.IsNullOrEmpty(Code))" />
+            <div class="form-hint">Lowercase letters, digits, '.', '_' or '-'.</div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="password">Password</label>
+            <input class="input" id="password" name="password" type="password" autocomplete="new-password"
+                   minlength="@PasswordHashing.MinimumLength" required />
+            <div class="form-hint">At least @PasswordHashing.MinimumLength characters.</div>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="confirm">Password again</label>
+            <input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" required />
+        </div>
+        <button class="btn btn-primary auth-submit" type="submit">Create account</button>
+    </form>
+    <p class="muted">Already have one? <a href="login">Sign in</a>.</p>
+}
+
+@code {
+    [SupplyParameterFromQuery] private string? Code  { get; set; }
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+}

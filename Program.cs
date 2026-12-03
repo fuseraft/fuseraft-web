@@ -14,11 +14,14 @@ using fuseraft.Web.Services.Daemons;
 using fuseraft.Web.Services.Email;
 using fuseraft.Web.Services.Mcp;
 using fuseraft.Web.Services.Relay;
+using fuseraft.Web.Services.Sandbox;
 using fuseraft.Web.Services.Users;
 using fuseraft.Web.Services.Webhooks;
 
 if (args is ["users", .. var userArgs])
     return UsersCommand.Run(userArgs);
+if (args is ["invites", .. var inviteArgs])
+    return InvitesCommand.Run(inviteArgs);
 if (args is ["relay", .. var relayArgs])
     return await RelayHost.RunAsync(relayArgs);
 // Without this, ASP.NET would take --version as a setting and start the server.
@@ -35,6 +38,7 @@ builder.Services.Configure<WebOptions>(builder.Configuration.GetSection("Fuseraf
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection("Auth"));
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Fuseraft:Email"));
 builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection("Fuseraft:Webhooks"));
+builder.Services.Configure<SandboxOptions>(builder.Configuration.GetSection("Fuseraft:Sandbox"));
 
 var web  = builder.Configuration.GetSection("Fuseraft").Get<WebOptions>() ?? new WebOptions();
 var auth = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
@@ -90,9 +94,12 @@ builder.Services.AddRateLimiter(o =>
 });
 
 builder.Services.AddSingleton<UserStore>();
+builder.Services.AddSingleton(_ => new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json")));
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<WorkspaceAccess>();
 
+builder.Services.AddSingleton<Sandbox>();
+builder.Services.AddHostedService<EgressProxy>();
 builder.Services.AddSingleton<FuseraftCli>();
 builder.Services.AddSingleton<HitlBroker>();
 builder.Services.AddSingleton<SessionHostService>();
@@ -132,6 +139,11 @@ builder.Services.AddScoped(sp => new ModelCatalogService(UserCli(sp), sp.GetRequ
 builder.Services.AddScoped<WorkspaceService>();
 
 var app = builder.Build();
+if (await app.Services.GetRequiredService<Sandbox>().CheckAsync() is { } sandboxProblem)
+{
+    Console.Error.WriteLine($"fuseraft-web: Fuseraft:Sandbox:Enabled is on, but {sandboxProblem}");
+    return 1;
+}
 if (string.IsNullOrWhiteSpace(web.KeyCertificate) && !OperatingSystem.IsWindows())
     app.Logger.LogInformation("The data-protection keys in {Keys} aren't encrypted, so anyone who can read them can forge sign-ins " +
         "and decrypt saved daemon tokens; the directory is readable only by this user. Set Fuseraft:KeyCertificate to encrypt them.",
@@ -156,7 +168,7 @@ app.Run();
 return 0;
 
 static FuseraftCli UserCli(IServiceProvider sp) =>
-    sp.GetRequiredService<FuseraftCli>().ForHome(sp.GetRequiredService<CurrentUser>().User.Home);
+    sp.GetRequiredService<FuseraftCli>().ForUser(sp.GetRequiredService<CurrentUser>().User);
 
 static void AnnounceStartup(WebApplication app)
 {

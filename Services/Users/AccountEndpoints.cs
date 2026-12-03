@@ -42,6 +42,21 @@ public static class AccountEndpoints
             return Results.LocalRedirect("/");
         }).AllowAnonymous().RequireRateLimiting("sign-in");
 
+        account.MapPost("/signup", async (HttpContext http, UserStore users, InviteStore invites, IOptions<AuthOptions> auth,
+            [FromForm] string? code, [FromForm] string? userName, [FromForm] string? password, [FromForm] string? confirm) =>
+        {
+            string Back(string error) => $"/signup?code={Uri.EscapeDataString(code ?? "")}&error={Uri.EscapeDataString(error)}";
+
+            if (!auth.Value.LocalAccounts)
+                return Results.Redirect(LoginUrl("Password sign-in is turned off.", null));
+            if (password != confirm) return Results.Redirect(Back("The passwords don't match."));
+            WebUser user;
+            try { user = invites.Redeem(code, () => users.Create(userName ?? "", password ?? "", isAdmin: false)); }
+            catch (ArgumentException ex) { return Results.Redirect(Back(ex.Message)); }
+            await SignInAsync(http, user, "password");
+            return Results.LocalRedirect("/");
+        }).AllowAnonymous().RequireRateLimiting("sign-in");
+
         account.MapGet("/oidc", (HttpContext http, IOptions<AuthOptions> auth, string? returnUrl, bool? link) =>
         {
             if (!auth.Value.Oidc.Enabled) return Results.Redirect(LoginUrl("Single sign-on isn't configured.", returnUrl));

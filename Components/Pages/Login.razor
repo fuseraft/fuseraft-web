@@ -4,6 +4,7 @@
 @attribute [ExcludeFromInteractiveRouting]
 @inject IOptions<AuthOptions> Auth
 @inject UserStore Users
+@inject InviteStore Invites
 @using Microsoft.Extensions.Options
 
 <PageTitle>Sign in — Fuseraft</PageTitle>
@@ -36,6 +37,10 @@
         </div>
         <button class="btn btn-primary auth-submit" type="submit">Sign in</button>
     </form>
+    @if (Invites.All.Any(i => i.IsUsable(DateTimeOffset.UtcNow)))
+    {
+        <p class="muted">Have an invite code? <a href="signup">Create an account</a>.</p>
+    }
 }
 
 @if (Auth.Value.Oidc.Enabled)

@@ -6,7 +6,7 @@ description: Run fuseraft-web as a systemd service under its own OS user, and up
 fuseraft-web listens on `http://localhost:5000` by default, so only its own machine can reach it. To serve a team, run it as a service and put a [TLS reverse proxy](/fuseraft-web/deploy/reverse-proxy/) in front of it.
 
 :::caution
-Read the [trust model](/fuseraft-web/guides/accounts/#users-and-admins) first: every agent runs as the service's OS user.
+Read the [trust model](/fuseraft-web/guides/accounts/#users-and-admins) first: every agent runs as the service's OS user, unless the [sandbox](/fuseraft-web/deploy/public-server/) is on.
 :::
 
 ## systemd

@@ -113,9 +113,10 @@ public sealed partial class McpServerStore(string path, IDataProtectionProvider 
     /// <summary>
     /// The environment that gives a fuseraft process the enabled servers: <c>FUSERAFT_MCP_SERVERS</c> lists them, and
     /// each token travels in a variable of its own that the list names, so fuseraft masks its value in tool output.
-    /// Empty when there are none.
+    /// Empty when there are none. Without <paramref name="withTokens"/>, servers that need a token are left out, for
+    /// sandboxed accounts whose agents could otherwise read it.
     /// </summary>
-    public IReadOnlyDictionary<string, string> Environment()
+    public IReadOnlyDictionary<string, string> Environment(bool withTokens = true)
     {
         var env     = new Dictionary<string, string>();
         var servers = new List<object>();
@@ -126,6 +127,7 @@ public sealed partial class McpServerStore(string path, IDataProtectionProvider 
                 var headers = new Dictionary<string, string>();
                 if (s.Token is not null)
                 {
+                    if (!withTokens) continue;
                     if (Unprotect(s) is not { } token) continue; // logged; better no server than one that 401s every call
                     var variable = $"FUSERAFT_WEB_MCP_{servers.Count + 1}_TOKEN";
                     env[variable] = token;

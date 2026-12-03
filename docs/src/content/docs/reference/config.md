@@ -28,6 +28,20 @@ secrets in the environment rather than the file.
 | `Auth:SessionHours` | `12` | How long a sign-in lasts without activity |
 | `Auth:DefaultWorkspaceRoot` | `{data}/workspaces/{user}` | A new non-admin's [workspace root](/fuseraft-web/guides/accounts/#users-and-admins). `{data}` is the data directory, `{user}` the username |
 
+## Sandbox
+
+See [Open it to the public](/fuseraft-web/deploy/public-server/). Linux only; admins are never sandboxed.
+
+| Key | Default | |
+|---|---|---|
+| `Fuseraft:Sandbox:Enabled` | `false` | Run non-admins' fuseraft processes in bubblewrap, seeing only their own home and workspaces, with network only through the egress proxy |
+| `Fuseraft:Sandbox:AllowedHosts` | | More hosts agents may reach over HTTPS, besides the defaults. `*.example.com` allows its subdomains |
+| `Fuseraft:Sandbox:UseDefaultHosts` | `true` | Allow the model providers fuseraft knows and the public git hosts |
+| `Fuseraft:Sandbox:MaxRunning` | `2` | Chats and sessions one non-admin may run at once |
+| `Fuseraft:Sandbox:MaxFileSizeMb` | `1024` | The largest file a sandboxed process may write |
+| `Fuseraft:Sandbox:Bwrap` | `bwrap` | The bubblewrap executable |
+| `Fuseraft:Sandbox:Socat` | `socat` | The socat executable, which carries a sandbox's proxy connections out |
+
 ## Single sign-on
 
 See [Single sign-on](/fuseraft-web/guides/single-sign-on/). It's on when `Authority` and

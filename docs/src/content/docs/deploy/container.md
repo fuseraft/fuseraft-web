@@ -28,7 +28,8 @@ plain-HTTP warning at startup.
 :::caution
 A container keeps agents away from the host, but not away from each other. Every account in one
 container still runs as the same user (see the [trust model](/fuseraft-web/guides/accounts/#users-and-admins)).
-For people who don't trust each other, run one container each.
+For people who don't trust each other, run one container each, or run fuseraft-web as a
+[service with the sandbox on](/fuseraft-web/deploy/public-server/), which can't work inside the container.
 :::
 
 ## What's in the image

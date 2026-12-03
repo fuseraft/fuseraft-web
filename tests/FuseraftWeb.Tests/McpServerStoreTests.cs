@@ -148,4 +148,18 @@ public sealed class McpServerStoreTests : IDisposable
         Assert.Contains("FUSERAFT_WEB_MCP_1_TOKEN=sql-token-1234", output);
         Assert.Contains("FUSERAFT_MCP_SERVERS=[{\"Name\":\"Sql\"", output);
     }
+
+    [Fact]
+    public void Environment_WithoutTokens_LeavesOutServersThatNeedOne()
+    {
+        var store = NewStore();
+        store.Add("Sql", "http://localhost:8080/mcp", "sql-token-1234", null);
+        store.Add("Open", "https://open.example.com/mcp", null, null);
+
+        var env = store.Environment(withTokens: false);
+
+        Assert.Equal(["FUSERAFT_MCP_SERVERS"], env.Keys);
+        Assert.DoesNotContain("Sql", env["FUSERAFT_MCP_SERVERS"]);
+        Assert.Contains("open.example.com", env["FUSERAFT_MCP_SERVERS"]);
+    }
 }

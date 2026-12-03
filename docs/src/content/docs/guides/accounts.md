@@ -33,11 +33,18 @@ and point configs at. By default that's `<data>/workspaces/<name>`
 roots on the Users page.
 
 :::caution[Trust model]
-Accounts separate people who trust each other, not strangers. Every agent runs as the server's OS
-user, so an agent's shell or file tools can reach whatever that user can, including other accounts'
-homes. Workspace roots bound what the UI lets someone pick, not what an agent can do once it runs.
-For untrusted users, run one fuseraft-web per OS user or [container](/fuseraft-web/deploy/container/).
+Without the sandbox, accounts separate people who trust each other, not strangers. Every agent runs
+as the server's OS user, so an agent's shell or file tools can reach whatever that user can,
+including other accounts' homes. Workspace roots bound what the UI lets someone pick, not what an
+agent can do once it runs. To take accounts from people you don't know, turn on the
+[sandbox](/fuseraft-web/deploy/public-server/): non-admins' agents then see only their own home and
+workspaces, and reach only allowed hosts.
 :::
+
+## Invite codes
+
+Admins can hand out invite codes instead of making accounts themselves: someone with a code
+creates a non-admin account at `/signup`. See [Invite codes](/fuseraft-web/deploy/public-server/#invite-codes).
 
 ## Managing accounts
 
