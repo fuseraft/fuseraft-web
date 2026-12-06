@@ -113,6 +113,15 @@ public sealed class ReplServiceTests : IDisposable
     }
 
     [Fact]
+    public void ApprovalNote_SaysWhatANeverAnswerCovers()
+    {
+        var request = new PendingApproval { SessionId = "r1", Kind = "shell_command", Command = "git push", NeverLabel = "commands using git" };
+        request.SetAnswer(false, "never");
+
+        Assert.Equal("✕ Denied `git push`, and never: commands using git", ReplService.ApprovalNote(request, false));
+    }
+
+    [Fact]
     public void ApprovalNote_KeepsACommandToOneShortLine()
     {
         var request = new PendingApproval { SessionId = "r1", Kind = "shell_command", Command = "echo `a`\n" + new string('x', 200) };

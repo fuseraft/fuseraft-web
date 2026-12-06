@@ -42,7 +42,9 @@ public sealed class ApprovalRelay(HitlBroker broker, TextWriter input, ApprovalS
     {
         await previous;
         var approved = await request.Tcs.Task;
-        var line = JsonSerializer.Serialize(new { type = "approval_response", approved });
+        var line = request.Answer is { } answer
+            ? JsonSerializer.Serialize(new { type = "approval_response", approved, answer })
+            : JsonSerializer.Serialize(new { type = "approval_response", approved });
         try { await input.WriteLineAsync(line); } catch { /* process already gone */ }
     }
 }

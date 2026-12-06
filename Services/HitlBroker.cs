@@ -32,10 +32,11 @@ public sealed class HitlBroker
         GetPending(sessionId).Where(p => user.CanAccess(p.OwnerId)).ToList();
 
     /// <summary>Answers a request for <paramref name="user"/>; one they may not answer is left waiting.</summary>
-    public void Respond(WebUser user, Guid id, bool approved)
+    /// <param name="answer">"always" or "never", when the request offered it.</param>
+    public void Respond(WebUser user, Guid id, bool approved, string? answer = null)
     {
         if (_pending.TryGetValue(id, out var req) && user.CanAccess(req.OwnerId))
-            Respond(id, approved);
+            Respond(id, approved, answer);
     }
 
     public PendingApproval Enqueue(PendingApproval request)
@@ -46,10 +47,11 @@ public sealed class HitlBroker
         return request;
     }
 
-    public void Respond(Guid id, bool approved)
+    public void Respond(Guid id, bool approved, string? answer = null)
     {
         if (_pending.TryRemove(id, out var req))
         {
+            req.SetAnswer(approved, answer);
             req.Tcs.TrySetResult(approved);
             PendingChanged?.Invoke();
         }

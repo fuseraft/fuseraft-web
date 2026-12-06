@@ -785,8 +785,12 @@ public sealed class ReplService : IDisposable
         SessionChanged?.Invoke(key);
     }
 
-    internal static string ApprovalNote(PendingApproval r, bool approved) =>
-        $"{(approved ? "✓ Approved" : "✕ Denied")} {r.Summary}";
+    internal static string ApprovalNote(PendingApproval r, bool approved) => r.Answer switch
+    {
+        "always" => $"✓ Approved {r.Summary}, and always: {r.AlwaysLabel}",
+        "never"  => $"✕ Denied {r.Summary}, and never: {r.NeverLabel}",
+        _        => $"{(approved ? "✓ Approved" : "✕ Denied")} {r.Summary}",
+    };
 
     /// <summary>Answers the open question; a null or blank <paramref name="answer"/> skips it.</summary>
     public void AnswerQuestion(WebUser user, string key, string? answer)
