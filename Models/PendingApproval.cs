@@ -28,7 +28,28 @@ public sealed class PendingApproval
     public string? Keyword     { get; init; }
     public string? SourceAgent { get; init; }
     public string? TargetAgent { get; init; }
+    /// <summary>Why the REPL's approval policy asked instead of letting the call through.</summary>
+    public string? Reason      { get; init; }
+    /// <summary>What an "always" answer would cover; null when the CLI doesn't offer one.</summary>
+    public string? AlwaysLabel { get; init; }
+    /// <summary>What a "never" answer would cover; null when the CLI doesn't offer one.</summary>
+    public string? NeverLabel  { get; init; }
     public string  RawJson     { get; init; } = "";
+
+    /// <summary>"always" or "never" when the answer widened a yes or a no; set before <see cref="Tcs"/> completes.</summary>
+    public string? Answer { get; private set; }
+
+    /// <summary>
+    /// Records an "always" (with a yes) or "never" (with a no) answer when the request offered it; anything else is
+    /// dropped, so a plain yes or no goes out.
+    /// </summary>
+    internal void SetAnswer(bool approved, string? answer) =>
+        Answer = (answer, approved) switch
+        {
+            ("always", true) when AlwaysLabel is not null => "always",
+            ("never", false) when NeverLabel is not null  => "never",
+            _ => null,
+        };
 
     public TaskCompletionSource<bool> Tcs { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -66,6 +87,9 @@ public sealed class PendingApproval
         Keyword     = Str(e, "keyword"),
         SourceAgent = Str(e, "sourceAgent"),
         TargetAgent = Str(e, "targetAgent"),
+        Reason      = Str(e, "reason"),
+        AlwaysLabel = Str(e, "always"),
+        NeverLabel  = Str(e, "never"),
         RawJson     = e.GetRawText(),
     };
 

@@ -823,6 +823,14 @@ code, pre, .mono { font-family: var(--mono); }
   border-bottom: 1px solid var(--border2);
 }
 
+.hitl-reason {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hitl-scope { margin-top: 8px; }
+
 .hitl-response-area { padding: 14px 16px; }
 
 .hitl-input {

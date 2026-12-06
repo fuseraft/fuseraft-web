@@ -22,6 +22,10 @@
     </div>
 
     <div class="hitl-prompt">
+        @if (!string.IsNullOrWhiteSpace(Request.Reason))
+        {
+            <div class="hitl-reason">Policy: @Request.Reason</div>
+        }
         @switch (Request.Kind)
         {
             case "shell_command":
@@ -58,8 +62,24 @@
     <div class="hitl-response-area">
         <div class="hitl-actions">
             <button class="btn btn-primary" @onclick="() => Broker.Respond(Current.User, Request.Id, true)">✓ Approve</button>
+            @if (Request.AlwaysLabel is { } always)
+            {
+                <button class="btn" title="Approve this, and from now on: @always" @onclick="@(() => Broker.Respond(Current.User, Request.Id, true, "always"))">✓ Always</button>
+            }
             <button class="btn btn-danger" @onclick="() => Broker.Respond(Current.User, Request.Id, false)">✕ Deny</button>
+            @if (Request.NeverLabel is { } never)
+            {
+                <button class="btn" title="Deny this, and from now on: @never" @onclick="@(() => Broker.Respond(Current.User, Request.Id, false, "never"))">✕ Never</button>
+            }
         </div>
+        @if (Request.AlwaysLabel is not null || Request.NeverLabel is not null)
+        {
+            <div class="hitl-scope muted small">
+                @if (Request.AlwaysLabel is { } a) { <span>Always: @a</span> }
+                @if (Request.AlwaysLabel is not null && Request.NeverLabel is not null) { <span> · </span> }
+                @if (Request.NeverLabel is { } n) { <span>Never: @n</span> }
+            </div>
+        }
     </div>
 </div>
 
