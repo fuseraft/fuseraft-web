@@ -124,6 +124,11 @@ builder.Services.AddSingleton(sp => new McpServerStore(Path.Combine(web.Resolved
     sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<McpServerStore>>()));
 builder.Services.AddSingleton<McpProbe>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DaemonService>());
+builder.Services.AddSingleton(sp => new fuseraft.Web.Services.Crews.CrewStore(web.ResolvedDataDirectory,
+    sp.GetRequiredService<ILogger<fuseraft.Web.Services.Crews.CrewStore>>()));
+builder.Services.AddSingleton<fuseraft.Web.Services.Crews.CrewHost>();
+builder.Services.AddHostedService<fuseraft.Web.Services.Crews.CrewTicker>();
+builder.Services.AddScoped<fuseraft.Web.Services.Crews.CrewService>();
 builder.Services.AddSingleton<ScheduleTicker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduleTicker>());
 builder.Services.AddHostedService<RelayAdopter>();

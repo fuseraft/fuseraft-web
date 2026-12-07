@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject HitlBroker Broker
 @inject DaemonService Daemons
+@inject fuseraft.Web.Services.Crews.CrewStore CrewStore
 @inject NavigationManager Nav
 
 @* On a phone the sidebar is a drawer, opened from this bar. *@
@@ -49,6 +50,12 @@
         <NavLink href="/bots" class="nav-item">
             <Icon Name="bots" /><span>Bots</span>
         </NavLink>
+        @if (Current.User.IsAdmin || CrewStore.For(Current.User.Id).Count > 0)
+        {
+            <NavLink href="/crews" class="nav-item">
+                <Icon Name="crews" /><span>Crews</span>
+            </NavLink>
+        }
         <NavLink href="/schedule" class="nav-item">
             <Icon Name="schedule" /><span>Schedule</span>
         </NavLink>

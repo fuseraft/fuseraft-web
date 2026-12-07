@@ -15,6 +15,9 @@ public sealed class AuditWitness(string path)
     /// <summary>The key for a bot in a workspace on this server.</summary>
     public static string Local(string workspace, string bot) => $"local\n{Path.GetFullPath(workspace)}\n{bot}";
 
+    /// <summary>The key for a bot of a shared crew, whose log is in the crew's home rather than anyone's.</summary>
+    public static string Crew(string crewId, string bot) => $"crew\n{crewId}\n{bot}";
+
     /// <summary>The key for a bot on a daemon.</summary>
     public static string Remote(Guid daemon, string bot) => $"daemon\n{daemon}\n{bot}";
 

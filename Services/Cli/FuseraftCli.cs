@@ -51,6 +51,13 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
     /// <summary>This CLI, running every command against <paramref name="home"/>: one user's sessions, memory and schedule.</summary>
     public virtual FuseraftCli ForHome(string home) => new(options, web, mcp, sandbox) { Home = home };
 
+    /// <summary>Variables every command this CLI runs gets, such as a crew's model key.</summary>
+    public IReadOnlyDictionary<string, string>? ExtraEnvironment { get; private init; }
+
+    /// <summary>This CLI, with <paramref name="environment"/> added to every command it runs.</summary>
+    public virtual FuseraftCli WithEnvironment(IReadOnlyDictionary<string, string> environment) =>
+        new(options, web, mcp, sandbox) { Home = Home, SandboxedUser = SandboxedUser, ExtraEnvironment = environment };
+
     /// <summary>This CLI for <paramref name="user"/>: their fuseraft home, and their sandbox when they have one.</summary>
     public virtual FuseraftCli ForUser(WebUser user) =>
         sandbox?.Applies(user) == true
@@ -224,6 +231,7 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
     private Dictionary<string, string> CommandEnvironment(IReadOnlyDictionary<string, string>? extra)
     {
         var env = new Dictionary<string, string>(McpEnvironment());
+        foreach (var (k, v) in ExtraEnvironment ?? new Dictionary<string, string>()) env[k] = v;
         foreach (var (k, v) in extra ?? new Dictionary<string, string>()) env[k] = v;
         if (Home is not null)
         {
