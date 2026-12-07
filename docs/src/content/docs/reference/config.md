@@ -16,6 +16,8 @@ secrets in the environment rather than the file.
 | `Fuseraft:DataDirectory` | `~/.fuseraft-web` | Accounts, cookie-signing keys, saved daemons, and new accounts' homes and workspaces (mode 700) |
 | `Fuseraft:RunSchedules` | `true` | Run every account's due [scheduled jobs](/fuseraft-web/guides/more/#schedule) once a minute |
 | `Fuseraft:RunCrews` | `true` | Run every [shared crew](/fuseraft-web/guides/crews/)'s bot triggers once a minute |
+| `Fuseraft:CrewTickMinutes` | `120` | The longest one crew's triggers may run before they're stopped |
+| `Fuseraft:UnsandboxedCrews` | `false` | Run shared crews' bots with the sandbox off. They get none of the server's environment but can read what its account can. See [Where a crew runs](/fuseraft-web/guides/crews/#where-a-crew-runs) |
 | `Fuseraft:KeyCertificate` | | A `.pfx` with an RSA key that encrypts the data-protection keys. See [What to back up](/fuseraft-web/deploy/backups/) |
 | `Fuseraft:PublicUrl` | | The address people reach the server at, such as `https://fuseraft.example.com`, for links in emails and webhooks |
 | `ASPNETCORE_URLS` | `http://localhost:5000` | Where to listen |

@@ -122,4 +122,46 @@ public sealed class FuseraftCliTests
         Assert.Contains("already have 1", ex.Message);
         Assert.Equal(1, sandbox.Running("b"));
     }
+
+    [Fact]
+    public async Task An_isolated_command_sees_none_of_the_servers_environment_and_its_home_as_HOME()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string secret = "FUSERAFT_WEB_TEST_SERVER_SECRET";
+        Environment.SetEnvironmentVariable(secret, "server-only");
+        var home = Directory.CreateTempSubdirectory("fuseraft-web-isolated").FullName;
+        try
+        {
+            var shell = new FuseraftCli(Options.Create(new FuseraftCliOptions { Binary = "/bin/sh" }));
+            var crew  = shell.ForHome(home).WithEnvironment(new Dictionary<string, string> { ["CREW_KEY"] = "k" }, isolated: true);
+            var open  = shell.ForHome(home).WithEnvironment(new Dictionary<string, string> { ["CREW_KEY"] = "k" });
+
+            var seen = await crew.RunInAsync(home, "-c", "env >&2");
+
+            Assert.Contains("CREW_KEY=k", seen);
+            Assert.Contains($"HOME={home}", seen);
+            Assert.Contains($"FUSERAFT_HOME={home}", seen);
+            Assert.Contains(seen, l => l.StartsWith("PATH="));
+            Assert.DoesNotContain(seen, l => l.StartsWith(secret));
+            Assert.Contains($"{secret}=server-only", await open.RunInAsync(home, "-c", "env >&2"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(secret, null);
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_a_command_kills_it()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var shell = new FuseraftCli(Options.Create(new FuseraftCliOptions { Binary = "/bin/sh" }));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var started = DateTime.UtcNow;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => shell.RunInAsync(Path.GetTempPath(), cts.Token, "-c", "sleep 30"));
+
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+    }
 }

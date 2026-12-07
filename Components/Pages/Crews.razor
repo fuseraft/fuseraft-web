@@ -21,6 +21,11 @@
     <a href="https://fuseraft.ai/fuseraft-web/guides/crews/" target="_blank" rel="noopener">How shared crews work</a>
 </p>
 
+@if (CrewSvc.Refusal is { } refusal && _crews.Count > 0)
+{
+    <div class="callout callout-warn">@refusal</div>
+}
+
 @if (_error is not null) { <div class="error-banner">@_error <button class="btn-icon" @onclick="() => _error = null">✕</button></div> }
 
 @if (_creating)
@@ -108,6 +113,18 @@
                     }
                 </tbody>
             </table>
+            @if (CrewSvc.Changes(crew.Id) is { Count: > 0 } changes)
+            {
+                <details class="crew-changes">
+                    <summary>Recent changes</summary>
+                    <ul class="muted small">
+                        @foreach (var c in changes)
+                        {
+                            <li><span class="mono">@c.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span> <strong>@c.By</strong> @c.Change</li>
+                        }
+                    </ul>
+                </details>
+            }
             @if (manage)
             {
                 <div class="input-with-btn bot-inline">
@@ -184,7 +201,7 @@
     <div class="dialog-backdrop" @onclick="() => _deleting = null">
         <div class="dialog" @onclick:stopPropagation>
             <div class="dialog-header"><h2>Remove @doomed.Name?</h2><button class="btn-icon" @onclick="() => _deleting = null">✕</button></div>
-            <p>Its members lose access and its triggers stop here. The project, its bot files, and the crew's notes and audit logs on this server are kept.</p>
+            <p>Its members lose access, its triggers stop here, and its model key is deleted. The project, its bot files, and the crew's notes, audit logs and changes on this server are kept.</p>
             <div class="dialog-footer">
                 <button class="btn" @onclick="() => _deleting = null">Cancel</button>
                 <button class="btn btn-danger" @onclick="Delete">Remove</button>
@@ -232,7 +249,15 @@
 
     private Task Create() => Try(() => { CrewSvc.Create(_newName, _newProject); _creating = false; });
 
-    private Task Delete() => Try(() => { var id = _deleting!.Id; _deleting = null; CrewSvc.Delete(id); });
+    private async Task Delete()
+    {
+        var id = _deleting!.Id;
+        _deleting = null;
+        _error = null;
+        try { await CrewSvc.DeleteAsync(id); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException) { _error = ex.Message; }
+        await LoadAsync();
+    }
 
     private Task Add(string crewId) => Try(() => { CrewSvc.SetMember(crewId, _addName, _addRole); _addName = string.Empty; });
 

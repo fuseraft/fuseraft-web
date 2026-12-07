@@ -46,7 +46,8 @@ or recover it, but acts on a crew's bots only as a member, with a member's role.
 ## Making a crew
 
 On the **Crews** page, an admin uses **+ New Crew**: a name, and a project directory on this server with its bots in
-`.fuseraft/bots/`. The admin who makes it is its first owner.
+`.fuseraft/bots/`. The admin who makes it is its first owner. The project can't be a whole drive, or hold or sit in the
+server's data directory, since the crew's bots may write anywhere in it.
 
 Then an owner:
 
@@ -72,10 +73,31 @@ project has a git remote and another machine runs its crew, this server's tick w
 
 ## Where a crew runs
 
-A crew's bots run as the crew, an account of no one's. With the [sandbox](/fuseraft-web/deploy/public-server/) on,
-they run in it: they can write only the crew's home and its project, and reach only the allowed hosts. The crew's state
-(home, model profile, notes, audit logs) is in `crews/<id>/` in the data directory. Removing a crew keeps it, and keeps
-the project and its bot files.
+A crew's bots run as the crew, an account of no one's, and only in the [sandbox](/fuseraft-web/deploy/public-server/):
+they can write only the crew's home and its project, and reach only the allowed hosts over HTTPS. So a crew's model has
+to be one of those hosts, not one on this machine or its network. With the sandbox off, the Crews and Bots pages say so
+and the crew's bots don't run.
+
+A server whose crews' members may all use the server's own account can set
+[`Fuseraft:UnsandboxedCrews`](/fuseraft-web/reference/config/) instead. The crew's bots then run without the sandbox,
+with none of the server's environment (no variables, MCP tokens, keychain, git credentials or SSH agent of its own), the
+crew's home as `HOME`, and the crew's key. They can still read whatever the server's account can, so anyone who can wake
+or message one can too.
+
+One tick of a crew's triggers runs for at most [`Fuseraft:CrewTickMinutes`](/fuseraft-web/reference/config/) (two hours)
+and is then stopped, with everything it started; a bot's own `limits` usually end a wake well before that. A tick still
+running when the server stops is stopped too.
+
+The crew's state (home, model profile, notes, audit logs, changes) is in `crews/<id>/` in the data directory: back it
+up with the rest. Removing a crew deletes its model key and keeps the rest, the project and its bot files. Only one
+server should use a data directory at a time.
+
+## Who changed what
+
+The audit log of each bot records its wakes, answers and file changes, naming the member who acted. Each crew card's
+**Recent changes** lists what changed the crew itself: the crew created or removed, members added, removed or given a
+new role, the model set (never its key), and bots removed, each with who did it and when. They're kept in
+`crews/<id>/changes.jsonl`; members and admins see them.
 
 As on the Bots page, this server keeps the last head of each crew bot's audit log it has seen, so a log edited, cut short
 or rewritten shows as a red warning.

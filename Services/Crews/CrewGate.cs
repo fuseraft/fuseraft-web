@@ -59,5 +59,8 @@ public sealed class CrewGate(CrewStore crews, string crewId, Func<WebUser> user)
                 $"Only {string.Join(", ", item.Approvers)} may answer this: the bot file's approvers say so for this rule.");
     }
 
+    /// <summary>Notes a change to the crew's bots that fuseraft's own audit log doesn't name a person for.</summary>
+    public void Record(string change) => crews.Record(crewId, User.UserName, change);
+
     private static string Name(CrewRole role) => role.ToString().ToLowerInvariant();
 }
