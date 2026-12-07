@@ -94,6 +94,10 @@ else
                     <td><strong>@c.Endpoint.Name</strong></td>
                     <td class="mono small daemon-url">
                         @c.Endpoint.Url
+                        @if (c.BotsOnly)
+                        {
+                            <span class="status-badge badge-muted" title="fuseraft bot serve: its bots are on the Bots page.">bots</span>
+                        }
                         @if (c.ReadOnly)
                         {
                             <span class="status-badge badge-muted" title="This server's token for the daemon can watch, but not send tasks.">read-only</span>
@@ -166,7 +170,12 @@ else
         <ApprovalCard @key="req.Id" Request="req" ShowSource="false" />
     }
 
-    @if (d.ReadOnly)
+    @if (d.BotsOnly)
+    {
+        <p class="muted">This daemon runs bots (<code>fuseraft bot serve</code>) and takes no tasks. Its bots, crew and
+            inbox are on the <a href="bots">Bots</a> page.</p>
+    }
+    else if (d.ReadOnly)
     {
         <p class="muted">This server's token for the daemon is read-only, so you can follow its progress here but not send
             it tasks. The daemon's <code>--tokens-file</code> gives a token full access without <code>read</code> after it.</p>

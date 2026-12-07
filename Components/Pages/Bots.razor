@@ -4,6 +4,8 @@
 @inject ReplService ReplService
 @inject WorkspaceService WorkspaceService
 @inject NavigationManager Nav
+@inject fuseraft.Web.Services.Daemons.DaemonBots DaemonBots
+@inject CurrentUser Current
 
 <PageTitle>Bots — Fuseraft</PageTitle>
 
@@ -32,7 +34,7 @@
     {
         <DirPicker InitialPath="@_workspace" OnSelect="OnDirSelected" OnClose="() => _showPicker = false" />
     }
-    <p class="form-hint">Bots live in <code>.fuseraft/bots/</code> in the project. Their triggers fire while <code>fuseraft bot tick --watch</code> runs there.</p>
+    <p class="form-hint">Bots live in <code>.fuseraft/bots/</code> in the project. Their triggers fire while <code>fuseraft bot tick --watch</code> or <code>fuseraft bot serve</code> runs there.</p>
 </div>
 
 @if (_error is not null)
@@ -119,15 +121,44 @@ else if (_bots is not null)
     else
     {
         <h2 class="section-title">Crew</h2>
+        @if (_crew is { } crew && _bots.Any(b => !b.Personal))
+        {
+            <p class="bot-crew-line">
+                @switch (crew.Mode)
+                {
+                    case "here":
+                        <span class="status-badge badge-ok">this machine</span> <span>The crew runs here: its triggers fire on this machine and on no other.</span>
+                        <button class="btn btn-sm" disabled="@_busy" @onclick="ReleaseCrewAsync" title="Lets the next machine with the crew running take it at once">Hand off</button>
+                        break;
+                    case "elsewhere":
+                        <span class="status-badge badge-muted">@crew.Holder</span>
+                        <span>The crew runs on @crew.Holder@(crew.RenewedAt is { } r ? $", checked in {Ago(r)}" : "").
+                              Its shared bots don't wake here; personal ones do.</span>
+                        <button class="btn btn-sm" disabled="@_busy" @onclick="TakeCrewAsync">Take over</button>
+                        break;
+                    case "unavailable":
+                        <span class="status-badge badge-err">unknown</span> <span>@(crew.Problem ?? "Where the crew runs couldn't be checked.") Shared bots don't wake until it can be.</span>
+                        break;
+                    default:
+                        <span class="muted small">@(crew.LeaseOff ? "Crew lease off: the bots wake on every machine that runs them." : "No git remote: the bots run on this machine only.")</span>
+                        break;
+                }
+            </p>
+        }
         <div class="bot-grid">
             @foreach (var bot in _bots)
             {
                 var waking = _waking.Contains(bot.Name);
+                var elsewhere = !bot.Personal && _crew?.Mode == "elsewhere" ? $"The crew runs on {_crew.Holder}: wake or chat with it there, or take the crew over." : null;
                 <div class="card bot-card">
                     <div class="card-body">
                         <div class="bot-head">
                             <Icon Name="bots" />
                             <strong class="bot-name">@bot.Name</strong>
+                            @if (bot.Personal)
+                            {
+                                <span class="status-badge badge-muted" title="Yours alone: it runs on this machine, outside the project's crew, and isn't in the repository.">personal</span>
+                            }
                             <span class="status-badge @StateClass(bot, waking)">@StateLabel(bot, waking)</span>
                             @if (bot.PendingInbox > 0)
                             {
@@ -204,14 +235,14 @@ else if (_bots is not null)
                             </div>
                         }
                         <div class="bot-actions">
-                            <button class="btn btn-sm btn-primary" disabled="@(waking || IsWaking(bot))" @onclick="() => ChatAsync(bot)">Chat</button>
+                            <button class="btn btn-sm btn-primary" disabled="@(waking || IsWaking(bot) || elsewhere is not null)" title="@elsewhere" @onclick="() => ChatAsync(bot)">Chat</button>
                             @if (bot.NeedsEnabling)
                             {
                                 <button class="btn btn-sm" @onclick="() => { _enableFor = bot.Name; _wakeFor = null; _messageFor = null; }">Enable…</button>
                             }
                             else
                             {
-                                <button class="btn btn-sm" disabled="@(waking || bot.Busy is not null || bot.Paused)" @onclick="() => { _wakeFor = bot.Name; _messageFor = null; _wakeMessage = string.Empty; }">Wake…</button>
+                                <button class="btn btn-sm" disabled="@(waking || bot.Busy is not null || bot.Paused || elsewhere is not null)" title="@elsewhere" @onclick="() => { _wakeFor = bot.Name; _messageFor = null; _wakeMessage = string.Empty; }">Wake…</button>
                             }
                             <button class="btn btn-sm" @onclick="() => { _messageFor = bot.Name; _wakeFor = null; _message = string.Empty; }">Message…</button>
                             <button class="btn btn-sm" @onclick="() => OpenLogAsync(bot)">Log &amp; notes</button>
@@ -221,6 +252,111 @@ else if (_bots is not null)
                     </div>
                 </div>
             }
+        </div>
+    }
+}
+
+@if (_machines.Any(m => m.Bots is not null || m.Error is not null))
+{
+    <h2 class="section-title">On other machines</h2>
+    <p class="form-hint">Each <code>fuseraft bot serve</code> daemon you can use, as added on the <a href="daemons">Daemons</a> page.</p>
+    @foreach (var m in _machines)
+    {
+        var d = m.Daemon;
+        <div class="card bot-machine">
+            <div class="card-body">
+                <div class="bot-head">
+                    <strong>@(m.Bots?.Machine is { Length: > 0 } label ? label : d.Endpoint.Name)</strong>
+                    <span class="muted small mono">@d.Endpoint.Name</span>
+                    @if (m.Bots?.Crew is { } c)
+                    {
+                        <span class="status-badge @(c.Mode switch { "here" => "badge-ok", "unavailable" => "badge-err", _ => "badge-muted" })">
+                            @(c.Mode switch { "here" => "runs the crew", "elsewhere" => $"standing by ({c.Holder})", "unavailable" => "crew unknown", _ => "local crew" })
+                        </span>
+                    }
+                    @if (d.ReadOnly) { <span class="status-badge badge-muted" title="This server's token for it can look, but not answer or wake.">read-only</span> }
+                </div>
+                @if (m.Error is { } err)
+                {
+                    <div class="error-banner">@err</div>
+                }
+                else if (m.Bots is { } mb)
+                {
+                    <p class="muted small mono">@mb.Project</p>
+                    @foreach (var p in mb.Problems) { <div class="error-banner">@p</div> }
+                    <table class="data-table bot-inbox">
+                        <tbody>
+                            @foreach (var b in mb.Bots)
+                            {
+                                var key = $"{d.Id}/{b.Name}";
+                                <tr>
+                                    <td class="nowrap">
+                                        <strong>@b.Name</strong>
+                                        @if (b.Personal) { <span class="status-badge badge-muted">personal</span> }
+                                    </td>
+                                    <td>
+                                        <span class="status-badge @StateClass(b, false)">@StateLabel(b, false)</span>
+                                        @if (b.LastRun is { } last) { <span class="muted small"> last @last.Outcome @Ago(last.StartedAt)</span> }
+                                        @if (_wakeFor == key)
+                                        {
+                                            <div class="input-with-btn bot-inline">
+                                                <input class="input" @bind="_wakeMessage" @bind:event="oninput" placeholder="What should it do? Empty: check on its goal" />
+                                                <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="() => WakeRemoteAsync(d, b)">Wake</button>
+                                                <button class="btn btn-sm" @onclick="() => _wakeFor = null">Cancel</button>
+                                            </div>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!d.ReadOnly && _wakeFor != key)
+                                        {
+                                            <button class="btn btn-sm" disabled="@(_busy || b.Busy is not null || b.Paused || b.NeedsEnabling)"
+                                                    @onclick="() => { _wakeFor = key; _wakeMessage = string.Empty; }">Wake…</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            @foreach (var item in mb.Inbox)
+                            {
+                                var key = $"{d.Id}/{item.Bot}/{item.Id}";
+                                <tr>
+                                    <td class="nowrap"><strong>@item.Bot</strong> <span class="status-badge badge-warn">waiting</span></td>
+                                    <td>
+                                        <span class="muted small">@(item.Kind == "question" ? "asks" : "wants to")</span>@(" ")
+                                        @if (item.Kind == "question") { <span>@item.Description</span> } else { <Markdown Text="@item.Description" /> }
+                                        <div class="muted small">@Ago(item.CreatedAt)</div>
+                                    </td>
+                                    <td><div class="bot-inbox-actions">
+                                        @if (d.ReadOnly) { }
+                                        else if (_replying == key)
+                                        {
+                                            <input class="input" @bind="_reply" @bind:event="oninput"
+                                                   placeholder="@(item.Kind == "question" ? "Your answer" : "Why not? (optional, passed to the bot)")" />
+                                            <button class="btn btn-sm btn-primary" disabled="@(_busy || (item.Kind == "question" && string.IsNullOrWhiteSpace(_reply)))"
+                                                    @onclick='() => ResolveRemoteAsync(d, item, item.Kind == "question" ? "answer" : "deny", false)'>
+                                                @(item.Kind == "question" ? "Answer" : "Deny")
+                                            </button>
+                                            <button class="btn btn-sm" @onclick="() => _replying = null">Cancel</button>
+                                        }
+                                        else if (item.Kind == "question")
+                                        {
+                                            <button class="btn btn-sm btn-primary" @onclick="() => { _replying = key; _reply = string.Empty; }">Answer…</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick='() => ResolveRemoteAsync(d, item, "approve", false)'>Approve once</button>
+                                            @if (item.SuggestedRule is { } rule)
+                                            {
+                                                <button class="btn btn-sm" disabled="@_busy" @onclick='() => ResolveRemoteAsync(d, item, "approve", true)' title="Adds &quot;@rule&quot; to the bot's approvals">Always</button>
+                                            }
+                                            <button class="btn btn-sm btn-danger" @onclick="() => { _replying = key; _reply = string.Empty; }">Deny…</button>
+                                        }
+                                    </div></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
         </div>
     }
 }
@@ -339,6 +475,8 @@ else if (_bots is not null)
     private string? _error;
     private List<WireBot>? _bots;
     private List<WireBotInboxItem> _inbox = [];
+    private WireCrew? _crew;
+    private List<fuseraft.Web.Services.Daemons.MachineBots> _machines = [];
     private readonly HashSet<string> _waking = [];
     private readonly List<(string Bot, WireBotRun Run)> _finished = [];
     private string? _replying;
@@ -359,6 +497,7 @@ else if (_bots is not null)
     {
         _workspace = WorkspaceService.Current;
         if (!string.IsNullOrWhiteSpace(_workspace)) await LoadAsync();
+        await LoadMachinesAsync();
         if (RendererInfo.IsInteractive) _ = PollAsync();
     }
 
@@ -369,8 +508,13 @@ else if (_bots is not null)
         try
         {
             while (await _timer.WaitForNextTickAsync())
-                if (_bots is not null && !_busy && _new is null && _replying is null)
-                    await InvokeAsync(async () => { await LoadAsync(quiet: true); StateHasChanged(); });
+                if (!_busy && _new is null && _replying is null && _wakeFor is null)
+                    await InvokeAsync(async () =>
+                    {
+                        if (_bots is not null) await LoadAsync(quiet: true);
+                        await LoadMachinesAsync();
+                        StateHasChanged();
+                    });
         }
         catch (ObjectDisposedException) { }
     }
@@ -386,8 +530,11 @@ else if (_bots is not null)
             WorkspaceService.Set(_workspace);
             var bots  = BotService.ListAsync(_workspace);
             var inbox = BotService.InboxAsync(_workspace);
+            var crew  = BotService.CrewAsync(_workspace);
             _bots  = await bots;
             _inbox = await inbox;
+            try { _crew = await crew; }
+            catch (FuseraftCliException) { _crew = null; } // a CLI from before crews
             if (quiet) _error = null;
         }
         catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException or ArgumentException)
@@ -427,6 +574,33 @@ else if (_bots is not null)
         await LoadAsync(quiet: true);
     }
 
+    private async Task LoadMachinesAsync()
+    {
+        try { _machines = await DaemonBots.ListAsync(Current.User); }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException) { _machines = []; }
+    }
+
+    private Task TakeCrewAsync() => Act(() => BotService.TakeCrewAsync(_workspace));
+
+    private Task ReleaseCrewAsync() => Act(() => BotService.ReleaseCrewAsync(_workspace));
+
+    private async Task ResolveRemoteAsync(fuseraft.Web.Services.Daemons.DaemonConnection d, WireBotInboxItem item, string action, bool always)
+    {
+        await Act(async () =>
+        {
+            await DaemonBots.ResolveAsync(Current.User, d.Id, item.Bot, item.Id, action, action == "approve" ? null : _reply, always);
+            _replying = null;
+        });
+        await LoadMachinesAsync();
+    }
+
+    private async Task WakeRemoteAsync(fuseraft.Web.Services.Daemons.DaemonConnection d, WireBot bot)
+    {
+        var message = _wakeMessage;
+        await Act(async () => { await DaemonBots.WakeAsync(Current.User, d.Id, bot.Name, message); _wakeFor = null; });
+        await LoadMachinesAsync();
+    }
+
     private void StartReply(WireBotInboxItem item)
     {
         _replying = item.Id;
@@ -434,13 +608,13 @@ else if (_bots is not null)
     }
 
     private Task ApproveAsync(WireBotInboxItem item, bool always) =>
-        Act(() => BotService.ApproveAsync(_workspace, item.Bot, item.Id, always));
+        Act(() => BotService.ApproveAsync(_workspace, item.Bot, item.Id, always, Current.User.UserName));
 
     private Task DenyAsync(WireBotInboxItem item) =>
-        Act(async () => { await BotService.DenyAsync(_workspace, item.Bot, item.Id, _reply); _replying = null; });
+        Act(async () => { await BotService.DenyAsync(_workspace, item.Bot, item.Id, _reply, Current.User.UserName); _replying = null; });
 
     private Task AnswerAsync(WireBotInboxItem item) =>
-        Act(async () => { await BotService.AnswerAsync(_workspace, item.Bot, item.Id, _reply); _replying = null; });
+        Act(async () => { await BotService.AnswerAsync(_workspace, item.Bot, item.Id, _reply, Current.User.UserName); _replying = null; });
 
     private Task SendAsync(WireBot bot) =>
         Act(async () => { await BotService.SendAsync(_workspace, bot.Name, _message); _messageFor = null; });

@@ -55,15 +55,15 @@ public sealed class BotServiceTests
     }
 
     [Fact]
-    public async Task Inbox_answers_name_the_bot_and_item()
+    public async Task Inbox_answers_name_the_bot_and_item_and_who_answered()
     {
-        _cli.Responses["bot approve medic a1 --always --json"] = """{"protocolVersion":1,"item":{"id":"a1"}}""";
-        _cli.Responses["bot deny medic a2 --json"]             = """{"protocolVersion":1,"item":{"id":"a2"}}""";
-        _cli.Responses["bot answer medic q1 Fix them --json"]  = """{"protocolVersion":1,"item":{"id":"q1"}}""";
+        _cli.Responses["bot approve medic a1 --always --by bob (fuseraft-web) --json"] = """{"protocolVersion":1,"item":{"id":"a1"}}""";
+        _cli.Responses["bot deny medic a2 --by bob (fuseraft-web) --json"]             = """{"protocolVersion":1,"item":{"id":"a2"}}""";
+        _cli.Responses["bot answer medic q1 Fix them --by bob (fuseraft-web) --json"]  = """{"protocolVersion":1,"item":{"id":"q1"}}""";
 
-        await _bots.ApproveAsync("/srv/bob/p", "medic", "a1", always: true);
-        await _bots.DenyAsync("/srv/bob/p", "medic", "a2", "  ");
-        await _bots.AnswerAsync("/srv/bob/p", "medic", "q1", " Fix them ");
+        await _bots.ApproveAsync("/srv/bob/p", "medic", "a1", always: true, "bob");
+        await _bots.DenyAsync("/srv/bob/p", "medic", "a2", "  ", "bob");
+        await _bots.AnswerAsync("/srv/bob/p", "medic", "q1", " Fix them ", "bob");
 
         Assert.Equal(3, _cli.Queries.Count);
     }
