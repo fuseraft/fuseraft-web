@@ -361,4 +361,48 @@ public sealed record WireBotInboxItem
     public DateTimeOffset CreatedAt     { get; init; }
     /// <summary>Who resolved it, for the record (CLI 1.41.0+).</summary>
     public string?        ResolvedBy    { get; init; }
+    /// <summary>For an "always" approval, the bot file its rule was written into; null when it was kept as a grant (CLI 1.41.0+).</summary>
+    public string?        RuleAddedTo   { get; init; }
+}
+
+/// <summary>A call a bot asked to make, as its audit log records it.</summary>
+public sealed record WireBotApprovalRequest
+{
+    public string  Kind    { get; init; } = "";
+    public string? Plugin  { get; init; }
+    public string? Action  { get; init; }
+    public string  Subject { get; init; } = "";
+}
+
+/// <summary>One line of a bot's audit log (<c>bot audit --json</c>, <c>GET /bots/{name}/audit</c>; CLI 1.41.0+).</summary>
+public sealed record WireBotAuditEntry
+{
+    public long                    Seq     { get; init; }
+    public DateTimeOffset          At      { get; init; }
+    /// <summary>wake, wakeEnd, allowed, asked, refused, approved, denied, answered or enabled.</summary>
+    public string                  Event   { get; init; } = "";
+    public string?                 RunId   { get; init; }
+    public string?                 Where   { get; init; }
+    public WireBotApprovalRequest? Request { get; init; }
+    public string?                 Rule    { get; init; }
+    public string?                 By      { get; init; }
+    public string?                 Detail  { get; init; }
+    public string                  Hash    { get; init; } = "";
+}
+
+/// <summary>Whether a bot's audit log's hash chain is intact, and its last line's hash.</summary>
+public sealed record WireBotAuditCheck
+{
+    public string  Bot     { get; init; } = "";
+    public bool    Intact  { get; init; }
+    public int     Lines   { get; init; }
+    public string? Head    { get; init; }
+    public string? Problem { get; init; }
+}
+
+/// <summary>A bot's audit log and its check.</summary>
+public sealed record WireBotAudit
+{
+    public WireBotAuditCheck       Check   { get; init; } = new();
+    public List<WireBotAuditEntry> Entries { get; init; } = [];
 }

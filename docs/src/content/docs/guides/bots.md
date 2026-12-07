@@ -28,8 +28,9 @@ wakes started elsewhere show up on their own.
 Every request a bot left is listed here, with the bot it came from:
 
 - **Approve once** lets that exact call through at the bot's next wake.
-- **Always** adds the rule shown on the button to the bot's approvals for good. A command that
-  chains or redirects has no **Always**.
+- **Always** adds the rule shown on the button to the bot file's `approvals.allow` for good, as a
+  one-line change to commit, and the bot stays enabled. A command that chains or redirects, or one
+  the bot's `ask` rules cover, has no **Always**.
 - **Deny…** refuses it, with an optional reason that's passed to the bot.
 - **Answer…** replies to a question.
 
@@ -57,7 +58,10 @@ any shell command or is woken by GitHub events, and enables it once you confirm.
   is done. You can leave the page while it runs. A wake runs inside the server, so a server restart
   stops it: its log then shows it as **interrupted**, and a trigger it was woken for wakes it again.
 - **Message…** leaves the bot a message for its next wake.
-- **Log & notes** shows its notes and recent wakes, each with its report, denials and changed files.
+- **Log & notes** shows its notes, its audit log and recent wakes, each with its report, denials
+  and changed files. The audit log lists every call its rules allowed, asked about or refused, and
+  who answered each request. This server keeps the last head of each log it has seen, so a log
+  edited, cut short or rewritten since shows as a red warning.
 - **Pause** and **Resume** stop and restart its triggers. **Remove…** deletes the bot.
 
 **+ New Bot** creates one: a name, what it's for, its goal, whether it gets full tools or only
@@ -78,7 +82,9 @@ add it on the [Daemons](/fuseraft-web/guides/daemons/) page at `ws://<host>:<por
 TLS), with its token. It's marked **bots** there, and takes no tasks.
 
 Each machine lists its bots, whether it runs the crew, and what its bots are waiting on you for.
-Approve, deny, answer and wake them here, as for this server's own bots. Who may use a machine is
+Approve, deny, answer and wake them here, as for this server's own bots. **Audit** shows a bot's
+audit log, checked against the head this server last saw: a record kept off that machine, where
+the bot never runs. Who may use a machine is
 the daemon's **Users** setting, and a read-only token lets you look but not answer.
 
 ## Triggers

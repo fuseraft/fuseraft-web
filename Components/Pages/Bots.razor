@@ -6,6 +6,7 @@
 @inject NavigationManager Nav
 @inject fuseraft.Web.Services.Daemons.DaemonBots DaemonBots
 @inject CurrentUser Current
+@inject fuseraft.Web.Services.AuditWitness Witness
 
 <PageTitle>Bots — Fuseraft</PageTitle>
 
@@ -40,6 +41,10 @@
 @if (_error is not null)
 {
     <div class="error-banner">@_error</div>
+}
+@if (_notice is not null)
+{
+    <div class="card bot-notice"><div class="card-body">@_notice <button class="btn-icon" @onclick="() => _notice = null">✕</button></div></div>
 }
 @foreach (var (bot, run) in _finished)
 {
@@ -326,6 +331,7 @@ else if (_bots is not null)
                                             <button class="btn btn-sm" disabled="@(_busy || b.Busy is not null || b.Paused || b.NeedsEnabling)"
                                                     @onclick="() => { _wakeFor = key; _wakeMessage = string.Empty; }">Wake…</button>
                                         }
+                                        <button class="btn btn-sm" disabled="@_busy" @onclick="() => OpenRemoteAuditAsync(d, b)">Audit</button>
                                     </td>
                                 </tr>
                             }
@@ -403,6 +409,7 @@ else if (_bots is not null)
             <h3>Notes</h3>
             @if (string.IsNullOrWhiteSpace(log.Bot.Notes)) { <p class="muted">No notes yet. The bot writes them at the end of each wake.</p> }
             else { <div class="bot-notes"><Markdown Text="@log.Bot.Notes" /></div> }
+            @if (_audit is { } audit) { @AuditView(audit) }
             <h3>Wakes</h3>
             @if (log.Runs.Count == 0) { <p class="muted">It hasn't been woken yet.</p> }
             @foreach (var run in log.Runs.AsEnumerable().Reverse())
@@ -420,6 +427,19 @@ else if (_bots is not null)
                     @if (run.Report is { Length: > 0 } report) { <Markdown Text="@report" /> }
                 </div>
             }
+        </div>
+    </div>
+}
+
+@if (_remoteAudit is { } ra)
+{
+    <div class="dialog-backdrop" @onclick="() => _remoteAudit = null">
+        <div class="dialog dialog-wide" @onclick:stopPropagation>
+            <div class="dialog-header">
+                <h2>@ra.Title</h2>
+                <button class="btn-icon" @onclick="() => _remoteAudit = null">✕</button>
+            </div>
+            @AuditView(ra.Audit)
         </div>
     </div>
 }
@@ -501,6 +521,9 @@ else if (_bots is not null)
     private string  _message = string.Empty;
     private string? _removing;
     private (WireBot Bot, List<WireBotRun> Runs)? _log;
+    private WireBotAudit? _audit;
+    private (string Title, WireBotAudit Audit)? _remoteAudit;
+    private string? _notice;
     private NewBot? _new;
     private string  _allowText = string.Empty;
     private string? _newError;
@@ -622,7 +645,81 @@ else if (_bots is not null)
     }
 
     private Task ApproveAsync(WireBotInboxItem item, bool always) =>
-        Act(() => BotService.ApproveAsync(_workspace, item.Bot, item.Id, always, Current.User.UserName));
+        Act(async () =>
+        {
+            var done = await BotService.ApproveAsync(_workspace, item.Bot, item.Id, always, Current.User.UserName);
+            if (always)
+                _notice = done.RuleAddedTo is { } file
+                    ? $"Added \"{item.SuggestedRule}\" to {Path.GetFileName(file)}. Commit it, so the rule is reviewed with the code. {item.Bot} stays enabled."
+                    : $"\"{item.SuggestedRule}\" is allowed for {item.Bot} on this machine.";
+        });
+
+    private async Task OpenRemoteAuditAsync(fuseraft.Web.Services.Daemons.DaemonConnection d, WireBot bot)
+    {
+        var key = fuseraft.Web.Services.AuditWitness.Remote(d.Id, bot.Name);
+        await Act(async () =>
+        {
+            var audit = await DaemonBots.AuditAsync(Current.User, d.Id, bot.Name, Witness.Head(key));
+            Witness.Saw(key, audit.Check);
+            _remoteAudit = ($"{bot.Name} on {d.Endpoint.Name}", audit);
+        });
+    }
+
+    private static string AuditLine(WireBotAuditEntry e)
+    {
+        var what = e.Request is { } r
+            ? r.Kind switch
+            {
+                "shell_command" => $"run `{r.Subject}`",
+                "file_write"    => $"{r.Action} `{r.Subject}`",
+                _               => $"{r.Plugin} {r.Action} {r.Subject}".Trim(),
+            }
+            : e.Detail ?? "";
+        return e.Event switch
+        {
+            "wake"     => $"woke: {e.Detail}",
+            "wakeEnd"  => $"wake ended: {e.Detail}",
+            "enabled"  => e.Detail ?? "enabled",
+            "answered" => e.Detail ?? "",
+            _          => what,
+        };
+    }
+
+    private static string AuditClass(string evt) => evt switch
+    {
+        "refused" or "denied" => "badge-err",
+        "asked"               => "badge-warn",
+        "allowed" or "approved" or "enabled" => "badge-ok",
+        _                     => "badge-muted",
+    };
+
+    private RenderFragment AuditView(WireBotAudit audit) => @<div>
+        <h3>Audit log</h3>
+        @if (audit.Check.Intact)
+        {
+            <p class="muted small" title="Each line carries the SHA-256 of the one before it. This server keeps the last head it saw, so a log cut short or rewritten since shows too.">
+                ✓ @audit.Check.Lines lines, unchanged since this server last looked@(audit.Check.Head is { } h ? $" (head {h[..Math.Min(12, h.Length)]})" : "").
+            </p>
+        }
+        else
+        {
+            <div class="error-banner">The audit log was edited: @audit.Check.Problem</div>
+        }
+        @if (audit.Entries.Count == 0) { <p class="muted">Nothing logged yet.</p> }
+        <div class="bot-audit">
+            @foreach (var e in audit.Entries.AsEnumerable().Reverse())
+            {
+                <div class="bot-audit-line">
+                    <span class="muted small nowrap">@e.At.ToLocalTime().ToString("d MMM HH:mm:ss")</span>
+                    <span class="status-badge @AuditClass(e.Event)">@e.Event</span>
+                    <Markdown Text="@AuditLine(e)" />
+                    @if (e.Rule is { Length: > 0 } rule) { <span class="muted small">@rule</span> }
+                    @if (e.By is { Length: > 0 } by) { <span class="muted small">by @by</span> }
+                    @if (e.Where is { Length: > 0 } where) { <span class="muted small">@where</span> }
+                </div>
+            }
+        </div>
+    </div>;
 
     private Task DenyAsync(WireBotInboxItem item) =>
         Act(async () => { await BotService.DenyAsync(_workspace, item.Bot, item.Id, _reply, Current.User.UserName); _replying = null; });
@@ -699,7 +796,15 @@ else if (_bots is not null)
         {
             var show = BotService.ShowAsync(_workspace, bot.Name);
             var runs = BotService.LogAsync(_workspace, bot.Name);
-            _log = (await show, await runs);
+            _log   = (await show, await runs);
+            _audit = null;
+            var key = fuseraft.Web.Services.AuditWitness.Local(_workspace, bot.Name);
+            try
+            {
+                _audit = await BotService.AuditAsync(_workspace, bot.Name, Witness.Head(key));
+                Witness.Saw(key, _audit.Check);
+            }
+            catch (FuseraftCliException) { /* a CLI before 1.41.0 has no audit log */ }
         }
         catch (FuseraftCliException ex)
         {

@@ -55,8 +55,21 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access)
         return cli.ItemInAsync<WireBotRun>(access.Check(workspace), [.. args]);
     }
 
+    /// <summary>
+    /// The bot's audit log, newest last, and its check. With <paramref name="expect"/>, a head seen earlier, the check also
+    /// fails when that line is gone.
+    /// </summary>
+    public async Task<WireBotAudit> AuditAsync(string workspace, string bot, string? expect, int limit = 100)
+    {
+        var dir     = access.Check(workspace);
+        var entries = cli.ListInAsync<WireBotAuditEntry>(dir, "bot", "audit", bot, "-n", limit.ToString(System.Globalization.CultureInfo.InvariantCulture), "--json");
+        string[] verify = expect is { Length: > 0 } ? ["bot", "audit", bot, "--verify", "--expect", expect, "--json"] : ["bot", "audit", bot, "--verify", "--json"];
+        var check = cli.ItemInAsync<WireBotAuditCheck>(dir, verify);
+        return new WireBotAudit { Check = await check, Entries = await entries };
+    }
+
     /// <remarks><paramref name="by"/> is recorded as who answered (the CLI's <c>--by</c>, 1.41.0+).</remarks>
-    public Task ApproveAsync(string workspace, string bot, string id, bool always, string by) =>
+    public Task<WireBotInboxItem> ApproveAsync(string workspace, string bot, string id, bool always, string by) =>
         Resolve(workspace, by, always ? ["bot", "approve", bot, id, "--always"] : ["bot", "approve", bot, id]);
 
     public Task DenyAsync(string workspace, string bot, string id, string? reason, string by) =>
@@ -80,7 +93,7 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access)
     public Task RemoveAsync(string workspace, string bot) =>
         cli.RunInAsync(access.Check(workspace), "bot", "rm", bot, "--yes");
 
-    private Task Resolve(string workspace, string by, string[] args) =>
+    private Task<WireBotInboxItem> Resolve(string workspace, string by, string[] args) =>
         cli.ItemInAsync<WireBotInboxItem>(access.Check(workspace), [.. args, "--by", $"{by} (fuseraft-web)", "--json"]);
 }
 

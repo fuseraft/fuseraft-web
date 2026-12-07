@@ -46,6 +46,13 @@ public sealed class DaemonBotsTests : IAsyncLifetime
                 ? Results.Json(new { protocolVersion = 1, error = "Item gone is already approved." }, statusCode: 409)
                 : Results.Json(new { protocolVersion = 1, item = new { bot = name, id } });
         });
+        _machine.MapGet("/bots/{name}/audit", (string name, string? expect) => Results.Text($$"""
+            {"protocolVersion":1,"check":{"bot":"{{name}}","intact":{{(expect == "stale" ? "false" : "true")}},"lines":2,"head":"abc123def4567890",
+             "problem":{{(expect == "stale" ? "\"cut short\"" : "null")}}},
+             "entries":[{"seq":1,"at":"2026-12-07T09:00:00Z","event":"wake","detail":"manual","hash":"x"},
+                        {"seq":2,"at":"2026-12-07T09:01:00Z","event":"refused","rule":"deny: shell: rm",
+                         "request":{"kind":"shell_command","subject":"rm -rf build"},"hash":"abc123def4567890"}]}
+            """, "application/json"));
         await _machine.StartAsync();
     }
 
@@ -158,5 +165,23 @@ public sealed class DaemonBotsTests : IAsyncLifetime
             _incoming.Writer.TryComplete();
             return ValueTask.CompletedTask;
         }
+    }
+
+    [Fact]
+    public async Task A_bots_audit_log_is_read_with_its_check_against_the_head_seen_last()
+    {
+        var (service, daemon) = await ConnectAsync();
+        using var bots = new DaemonBots(service, NullLogger<DaemonBots>.Instance);
+
+        var audit = await bots.AuditAsync(Admin, daemon.Id, "medic", expect: null);
+        var stale = await bots.AuditAsync(Admin, daemon.Id, "medic", expect: "stale");
+
+        Assert.True(audit.Check.Intact);
+        Assert.Equal("abc123def4567890", audit.Check.Head);
+        Assert.Equal("rm -rf build", audit.Entries[1].Request!.Subject);
+        Assert.Equal("deny: shell: rm", audit.Entries[1].Rule);
+        Assert.False(stale.Check.Intact);
+        Assert.Equal("cut short", stale.Check.Problem);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => bots.AuditAsync(Bob, daemon.Id, "medic", null));
     }
 }

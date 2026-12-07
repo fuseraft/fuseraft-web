@@ -59,11 +59,11 @@ public sealed class BotServiceTests
     [Fact]
     public async Task Inbox_answers_name_the_bot_and_item_and_who_answered()
     {
-        _cli.Responses["bot approve medic a1 --always --by bob (fuseraft-web) --json"] = """{"protocolVersion":1,"item":{"id":"a1"}}""";
+        _cli.Responses["bot approve medic a1 --always --by bob (fuseraft-web) --json"] = """{"protocolVersion":1,"item":{"id":"a1","ruleAddedTo":"/srv/bob/p/.fuseraft/bots/medic.md"}}""";
         _cli.Responses["bot deny medic a2 --by bob (fuseraft-web) --json"]             = """{"protocolVersion":1,"item":{"id":"a2"}}""";
         _cli.Responses["bot answer medic q1 Fix them --by bob (fuseraft-web) --json"]  = """{"protocolVersion":1,"item":{"id":"q1"}}""";
 
-        await _bots.ApproveAsync("/srv/bob/p", "medic", "a1", always: true, "bob");
+        Assert.EndsWith("medic.md", (await _bots.ApproveAsync("/srv/bob/p", "medic", "a1", always: true, "bob")).RuleAddedTo);
         await _bots.DenyAsync("/srv/bob/p", "medic", "a2", "  ", "bob");
         await _bots.AnswerAsync("/srv/bob/p", "medic", "q1", " Fix them ", "bob");
 
@@ -106,5 +106,19 @@ public sealed class BotServiceTests
         Assert.False(bots[1].AnyShell);
         Assert.Equal(6_000_000, bots[1].Budget.MaxTokens);
         Assert.Equal(1_200, bots[1].TokensToday);
+    }
+
+    [Fact]
+    public async Task The_audit_log_and_its_check_against_the_last_head_come_from_bot_audit()
+    {
+        _cli.Responses["bot audit medic -n 100 --json"] = """{"protocolVersion":1,"items":[{"seq":1,"event":"wake","detail":"manual","hash":"h1"}]}""";
+        _cli.Responses["bot audit medic --verify --expect h0 --json"] =
+            """{"protocolVersion":1,"item":{"bot":"medic","intact":false,"lines":1,"head":"h1","problem":"cut short"}}""";
+
+        var audit = await _bots.AuditAsync("/srv/bob/p", "medic", expect: "h0");
+
+        Assert.Equal("wake", Assert.Single(audit.Entries).Event);
+        Assert.False(audit.Check.Intact);
+        Assert.Equal("cut short", audit.Check.Problem);
     }
 }

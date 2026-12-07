@@ -44,6 +44,18 @@ public sealed class DaemonBots(DaemonService daemons, ILogger<DaemonBots> logger
         PostAsync(user, daemon, $"/bots/{Uri.EscapeDataString(bot)}/inbox/{Uri.EscapeDataString(id)}",
             new { action, text = string.IsNullOrWhiteSpace(text) ? null : text.Trim(), always, by = $"{user.UserName} (fuseraft-web)" });
 
+    /// <summary>A bot's audit log there and its check, against <paramref name="expect"/>, a head seen earlier, when given.</summary>
+    public async Task<WireBotAudit> AuditAsync(WebUser user, Guid daemon, string bot, string? expect, CancellationToken ct = default)
+    {
+        var d = daemons.Get(daemon);
+        if (d is null || !d.Endpoint.Allows(user)) throw new InvalidOperationException("That daemon isn't one you can use.");
+        var url = $"{BaseUrl(d.Endpoint.Url)}/bots/{Uri.EscapeDataString(bot)}/audit" +
+                  (expect is { Length: > 0 } ? $"?expect={Uri.EscapeDataString(expect)}" : "");
+        using var response = await Client(d.Endpoint).GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ErrorAsync(response));
+        return await response.Content.ReadFromJsonAsync<WireBotAudit>(Json, ct) ?? new WireBotAudit();
+    }
+
     /// <summary>Starts a wake there; it shows on the next read.</summary>
     public Task WakeAsync(WebUser user, Guid daemon, string bot, string? message) =>
         PostAsync(user, daemon, $"/bots/{Uri.EscapeDataString(bot)}/wake",
