@@ -32,11 +32,26 @@ public sealed class AuditWitness(string path)
             var heads = Load();
             if (heads.GetValueOrDefault(key) == check.Head) return;
             heads[key] = check.Head;
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(heads));
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.Move(tmp, path, overwrite: true);
+            Save(heads);
         }
+    }
+
+    /// <summary>Forgets a bot's head, for a log a person has looked at and accepts, such as a bot removed and made again.</summary>
+    public void Forget(string key)
+    {
+        lock (_lock)
+        {
+            var heads = Load();
+            if (heads.Remove(key)) Save(heads);
+        }
+    }
+
+    private void Save(Dictionary<string, string> heads)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(heads));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.Move(tmp, path, overwrite: true);
     }
 
     private Dictionary<string, string> Load()

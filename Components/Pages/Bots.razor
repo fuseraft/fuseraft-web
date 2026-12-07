@@ -409,7 +409,7 @@ else if (_bots is not null)
             <h3>Notes</h3>
             @if (string.IsNullOrWhiteSpace(log.Bot.Notes)) { <p class="muted">No notes yet. The bot writes them at the end of each wake.</p> }
             else { <div class="bot-notes"><Markdown Text="@log.Bot.Notes" /></div> }
-            @if (_audit is { } audit) { @AuditView(audit) }
+            @if (_audit is { } audit) { @AuditView(audit, fuseraft.Web.Services.AuditWitness.Local(_workspace, log.Bot.Name)) }
             <h3>Wakes</h3>
             @if (log.Runs.Count == 0) { <p class="muted">It hasn't been woken yet.</p> }
             @foreach (var run in log.Runs.AsEnumerable().Reverse())
@@ -439,7 +439,7 @@ else if (_bots is not null)
                 <h2>@ra.Title</h2>
                 <button class="btn-icon" @onclick="() => _remoteAudit = null">✕</button>
             </div>
-            @AuditView(ra.Audit)
+            @AuditView(ra.Audit, ra.Key)
         </div>
     </div>
 }
@@ -522,7 +522,7 @@ else if (_bots is not null)
     private string? _removing;
     private (WireBot Bot, List<WireBotRun> Runs)? _log;
     private WireBotAudit? _audit;
-    private (string Title, WireBotAudit Audit)? _remoteAudit;
+    private (string Title, WireBotAudit Audit, string Key)? _remoteAudit;
     private string? _notice;
     private NewBot? _new;
     private string  _allowText = string.Empty;
@@ -661,7 +661,7 @@ else if (_bots is not null)
         {
             var audit = await DaemonBots.AuditAsync(Current.User, d.Id, bot.Name, Witness.Head(key));
             Witness.Saw(key, audit.Check);
-            _remoteAudit = ($"{bot.Name} on {d.Endpoint.Name}", audit);
+            _remoteAudit = ($"{bot.Name} on {d.Endpoint.Name}", audit, key);
         });
     }
 
@@ -693,17 +693,34 @@ else if (_bots is not null)
         _                     => "badge-muted",
     };
 
-    private RenderFragment AuditView(WireBotAudit audit) => @<div>
+    private void TrustAudit(string key, WireBotAudit audit)
+    {
+        Witness.Forget(key);
+        Witness.Saw(key, audit.Check with { Intact = true, Problem = null });
+        var trusted = audit with { Check = audit.Check with { Intact = true, Problem = null } };
+        if (_remoteAudit is { } ra && ReferenceEquals(ra.Audit, audit)) _remoteAudit = (ra.Title, trusted, ra.Key);
+        else if (ReferenceEquals(_audit, audit)) _audit = trusted;
+    }
+
+    private RenderFragment AuditView(WireBotAudit audit, string? key) => @<div>
         <h3>Audit log</h3>
         @if (audit.Check.Intact)
         {
             <p class="muted small" title="Each line carries the SHA-256 of the one before it. This server keeps the last head it saw, so a log cut short or rewritten since shows too.">
-                ✓ @audit.Check.Lines lines, unchanged since this server last looked@(audit.Check.Head is { } h ? $" (head {h[..Math.Min(12, h.Length)]})" : "").
+                ✓ @audit.Check.Lines @(audit.Check.Lines == 1 ? "line" : "lines"), unchanged since this server last looked@(audit.Check.Head is { } h ? $" (head {h[..Math.Min(12, h.Length)]})" : "").
             </p>
         }
         else
         {
-            <div class="error-banner">The audit log was edited: @audit.Check.Problem</div>
+            <div class="error-banner">
+                The audit log was edited: @audit.Check.Problem
+                @* Only a missing head can be accepted: a broken chain fails again until the file is put right. *@
+                @if (key is not null && audit.Check.Problem?.Contains("cut short or rewritten", StringComparison.Ordinal) == true)
+                {
+                    <button class="btn btn-sm" title="For a log you've looked at and accept, such as a bot that was removed and made again. Later checks start from this log."
+                            @onclick="() => TrustAudit(key, audit)">Trust this log from now on</button>
+                }
+            </div>
         }
         @if (audit.Entries.Count == 0) { <p class="muted">Nothing logged yet.</p> }
         <div class="bot-audit">

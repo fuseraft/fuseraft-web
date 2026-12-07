@@ -28,4 +28,19 @@ public sealed class AuditWitnessTests : IDisposable
         if (!OperatingSystem.IsWindows())
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
     }
+
+    [Fact]
+    public void A_forgotten_head_is_gone_and_the_next_one_is_kept()
+    {
+        var path = Path.Combine(_dir, "audit-heads.json");
+        var key  = AuditWitness.Local(_dir, "medic");
+        var witness = new AuditWitness(path);
+        witness.Saw(key, new WireBotAuditCheck { Intact = true, Head = "old" });
+
+        witness.Forget(key);
+        Assert.Null(new AuditWitness(path).Head(key));
+        witness.Saw(key, new WireBotAuditCheck { Intact = true, Head = "new" });
+
+        Assert.Equal("new", new AuditWitness(path).Head(key));
+    }
 }
