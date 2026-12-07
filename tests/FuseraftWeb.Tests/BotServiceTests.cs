@@ -17,7 +17,7 @@ public sealed class BotServiceTests
         _cli.Responses["bot list --json"] = """
             {"protocolVersion":1,"items":[{"name":"medic","description":"Keeps main green","goal":"CI passes","tools":null,
              "triggers":[{"kind":"event","event":"ciFailed","description":"a failed CI run"}],"allow":["shell: dotnet test"],
-             "workspace":"worktree","budget":{"maxWakesPerDay":24,"maxAudits":5,"maxMinutes":30},"paused":false,"busy":null,
+             "ask":["shell: gh release"],"deny":["path: infra/**"],"workspace":"worktree","budget":{"maxWakesPerDay":24,"maxAudits":5,"maxMinutes":30},"paused":false,"busy":null,
              "wakesToday":2,"lastRun":{"id":"r1","trigger":"a failed CI run","startedAt":"2026-12-06T10:00:00Z","outcome":"timedOut"},
              "pendingInbox":1,"unreadMail":0,"sessionId":"s9","sourcePath":"/srv/bob/p/.fuseraft/bots/medic.md"}]}
             """;
@@ -29,6 +29,8 @@ public sealed class BotServiceTests
         Assert.Null(bot.Tools);
         Assert.True(bot.LastRun!.Failed);
         Assert.Equal("s9", bot.SessionId);
+        Assert.Equal(["shell: gh release"], bot.Ask);
+        Assert.Equal(["path: infra/**"], bot.Deny);
     }
 
     [Fact]

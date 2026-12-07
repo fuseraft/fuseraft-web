@@ -182,6 +182,20 @@ else if (_bots is not null)
                                 @if (bot.Allow.Count == 0) { <span class="muted">nothing that needs approval</span> }
                                 @foreach (var a in bot.Allow) { <code class="bot-rule">@a</code> }
                             </dd>
+                            @if (bot.Ask.Count > 0)
+                            {
+                                <dt>Asks you</dt>
+                                <dd title="A person approves each of these every time, even where Allowed covers it.">
+                                    @foreach (var a in bot.Ask) { <code class="bot-rule">@a</code> }
+                                </dd>
+                            }
+                            @if (bot.Deny.Count > 0)
+                            {
+                                <dt>Refused</dt>
+                                <dd title="Refused outright: nobody is asked, and no approval lets them through.">
+                                    @foreach (var a in bot.Deny) { <code class="bot-rule">@a</code> }
+                                </dd>
+                            }
                             <dt>Budget</dt>
                             <dd>
                                 @bot.WakesToday/@bot.Budget.MaxWakesPerDay wakes today

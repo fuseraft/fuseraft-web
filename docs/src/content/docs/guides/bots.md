@@ -6,8 +6,10 @@ description: See a project's bots, answer what they're waiting on, wake them, an
 A bot is a long-lived agent with a goal. A schedule, a failed CI run, a new issue or a message
 from another bot wakes it, and it does the next piece of work toward that goal. A bot only does
 what its file allows. When it needs anything else, such as a command it isn't allowed to run or
-a decision, it leaves a request in its inbox. See the fuseraft [bots docs](/fuseraft-cli/bots/)
-for the bot file, triggers and approvals.
+a decision, it leaves a request in its inbox. Each card lists what the bot may do on its own
+(**Allowed**), what a person approves every time (**Asks you**) and what it may never do
+(**Refused**). See the fuseraft [bots docs](/fuseraft-cli/bots/) for the bot file, triggers and
+approvals.
 
 :::note
 A bot only wakes once an account has enabled it, and its inbox, notes and runs are in that account's
