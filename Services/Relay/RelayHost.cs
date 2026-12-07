@@ -169,12 +169,14 @@ public sealed class RelayHost : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         lock (_lock) DropClient();
         _listener.Dispose();
         try { File.Delete(_socketPath); } catch { }
-        await _logFile.DisposeAsync();
+        // Under the lock: RunToExitAsync closes it too when the child exits, and two closes at once flush a closed stream.
+        lock (_lock) _logFile.Dispose();
+        return ValueTask.CompletedTask;
     }
 
     [DllImport("libc", SetLastError = true)]
