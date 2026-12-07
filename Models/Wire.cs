@@ -61,6 +61,8 @@ public sealed record WireReplSession
     public DateTime LastUpdatedAt    { get; init; }
     public int      TurnIndex        { get; init; }
     public string   FirstUserMessage { get; init; } = "";
+    /// <summary>The bot whose conversation this is: opened from the Bots page, never as a plain chat.</summary>
+    public string?  Bot              { get; init; }
 
     public string DisplayName => Title ?? AutoTitle ?? FirstUserMessage;
 }
@@ -240,4 +242,91 @@ public sealed record WireChatTools
     /// <summary>False when the chat's switches differ from what new chats start with.</summary>
     public bool                   MatchesDefaults { get; init; }
     public List<WireToolCategory> Categories      { get; init; } = [];
+}
+
+/// <summary>A bot as <c>fuseraft bot list --json</c> describes it (fuseraft-cli docs/protocol.md#bot).</summary>
+public sealed record WireBot
+{
+    public string               Name         { get; init; } = "";
+    public string               Description  { get; init; } = "";
+    public string               Goal         { get; init; } = "";
+    public string?              Model        { get; init; }
+    public List<string>?        Tools        { get; init; }
+    public List<WireBotTrigger> Triggers     { get; init; } = [];
+    public List<string>         Allow        { get; init; } = [];
+    public string               Workspace    { get; init; } = "shared";
+    public string               TimeZone     { get; init; } = "";
+    public WireBotBudget        Budget       { get; init; } = new();
+    public bool                 Paused       { get; init; }
+    /// <summary>Who holds the bot's lock: a wake or a chat. Null when it's free.</summary>
+    public string?              Busy         { get; init; }
+    public int                  WakesToday   { get; init; }
+    public WireBotRun?          LastRun      { get; init; }
+    public int                  PendingInbox { get; init; }
+    public int                  UnreadMail   { get; init; }
+    public string?              SessionId    { get; init; }
+    public string               SourcePath   { get; init; } = "";
+    public string?              Notes        { get; init; }
+    /// <summary><c>enabled</c>, <c>notEnabled</c> or <c>changed</c> (its file changed since). Missing from an older CLI: enabled.</summary>
+    public string               Enablement   { get; init; } = "enabled";
+    public long                 TokensToday  { get; init; }
+
+    /// <summary>Nothing wakes the bot until a person enables it (again).</summary>
+    public bool NeedsEnabling => Enablement is "notEnabled" or "changed";
+
+    /// <summary>An <c>approvals.allow</c> entry lets it run any shell command unasked.</summary>
+    public bool AnyShell => Allow.Any(a => a.Trim().Equals("shell", StringComparison.OrdinalIgnoreCase) || a.Trim().Equals("shell_run", StringComparison.OrdinalIgnoreCase));
+}
+
+public sealed record WireBotTrigger
+{
+    public string          Kind        { get; init; } = "";
+    public string?         Cron        { get; init; }
+    public string?         Event       { get; init; }
+    public string          Description { get; init; } = "";
+    public DateTimeOffset? Next        { get; init; }
+}
+
+public sealed record WireBotBudget
+{
+    public int MaxWakesPerDay { get; init; }
+    public int MaxAudits      { get; init; }
+    public int MaxMinutes     { get; init; }
+    public long MaxTokens       { get; init; }
+    public long MaxTokensPerDay { get; init; }
+}
+
+/// <summary>One wake of a bot, as <c>bot log --json</c> and <c>bot wake --json</c> describe it.</summary>
+public sealed record WireBotRun
+{
+    public string          Id           { get; init; } = "";
+    public string          Trigger      { get; init; } = "";
+    public DateTimeOffset  StartedAt    { get; init; }
+    public DateTimeOffset? EndedAt      { get; init; }
+    public string          Outcome      { get; init; } = "";
+    public double?         Score        { get; init; }
+    public string?         Missing      { get; init; }
+    public string?         Report       { get; init; }
+    public int             ToolCalls    { get; init; }
+    public long            InputTokens  { get; init; }
+    public long            OutputTokens { get; init; }
+    public List<string>    Denied       { get; init; } = [];
+    public List<string>    FilesChanged { get; init; } = [];
+    public string?         Error        { get; init; }
+
+    public bool Failed => Outcome is "failed" or "timedOut" or "judgeFailed";
+}
+
+/// <summary>Something a bot is waiting on a person for, as <c>bot inbox --json</c> lists it.</summary>
+public sealed record WireBotInboxItem
+{
+    public string         Bot           { get; init; } = "";
+    public string         Id            { get; init; } = "";
+    /// <summary><c>approval</c> or <c>question</c>.</summary>
+    public string         Kind          { get; init; } = "";
+    public string         Status        { get; init; } = "";
+    public string         Description   { get; init; } = "";
+    /// <summary>The rule "approve always" adds; null when the call can only be approved once.</summary>
+    public string?        SuggestedRule { get; init; }
+    public DateTimeOffset CreatedAt     { get; init; }
 }

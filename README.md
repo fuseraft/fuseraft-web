@@ -49,6 +49,7 @@ docker run -d -p 127.0.0.1:5000:5000 -v fuseraft-data:/data ghcr.io/fuseraft/fus
 - **[Chat](https://fuseraft.ai/fuseraft-web/guides/chat/).** Chat with the same engine as `fuseraft repl`, confined to a workspace, with saved chats.
 - **[Approvals](https://fuseraft.ai/fuseraft-web/guides/approvals/).** Every command, file write and handoff your sessions, chats and daemon tasks wait on, in one place.
 - **[Notifications](https://fuseraft.ai/fuseraft-web/guides/notifications/).** A note in the corner, a desktop notification, an email or a webhook (Slack or signed JSON) when an approval waits, work finishes or a chat replies.
+- **[Bots](https://fuseraft.ai/fuseraft-web/guides/bots/).** A project's bots, which keep working toward a goal on their own: answer what they're waiting on, wake them, read their reports and chat with them.
 - **[Daemons](https://fuseraft.ai/fuseraft-web/guides/daemons/).** Attach to `fuseraft serve` on other machines over TLS, send it tasks and answer their approvals. Admins choose who may use each daemon.
 - **[Restarts don't end work](https://fuseraft.ai/fuseraft-web/deploy/restarts/).** Sessions and chats run in relay processes that outlive the server.
 - **[Model profiles, defaults, schedule, plugins, context, configs and memory](https://fuseraft.ai/fuseraft-web/guides/more/).**

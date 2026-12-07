@@ -31,6 +31,7 @@ export default defineConfig({
 						'guides/chat',
 						'guides/approvals',
 						'guides/notifications',
+						'guides/bots',
 						'guides/daemons',
 						'guides/mcp-servers',
 						'guides/more',

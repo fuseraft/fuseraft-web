@@ -76,6 +76,13 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
         return ParseItem<T>(doc);
     }
 
+    /// <summary>Like <see cref="ListAsync{T}(string[])"/>, for commands that act on their working directory.</summary>
+    public async Task<List<T>> ListInAsync<T>(string workingDirectory, params string[] args)
+    {
+        using var doc = await QueryAsync(args, workingDirectory);
+        return ParseList<T>(doc);
+    }
+
     /// <summary>Like <see cref="ItemAsync{T}"/>, for commands that act on their working directory.</summary>
     public async Task<T> ItemInAsync<T>(string workingDirectory, params string[] args)
     {
