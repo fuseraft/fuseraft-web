@@ -1,0 +1,68 @@
+---
+title: Bots
+description: See a project's bots, answer what they're waiting on, wake them, and chat with them from the Bots page.
+---
+
+A bot is a long-lived agent with a goal. A schedule, a failed CI run, a new issue or a message
+from another bot wakes it, and it does the next piece of work toward that goal. A bot only does
+what its file allows. When it needs anything else, such as a command it isn't allowed to run or
+a decision, it leaves a request in its inbox. See the fuseraft [bots docs](/fuseraft-cli/bots/)
+for the bot file, triggers and approvals.
+
+:::note
+A bot only wakes once an account has enabled it, and its inbox, notes and runs are in that account's
+fuseraft home. If two accounts enable the same project's bot, each gets its own inbox and both may do
+the same work, so have one account own a project's bots. Read the bots
+[Security](/fuseraft-cli/bots/#security) section before giving a bot tools that change things.
+:::
+
+The **Bots** page works on one project at a time. Pick it at the top, and the page lists the
+project's bots (from `.fuseraft/bots/`) and their inboxes. It refreshes every few seconds, so
+wakes started elsewhere show up on their own.
+
+## Waiting on you
+
+Every request a bot left is listed here, with the bot it came from:
+
+- **Approve once** lets that exact call through at the bot's next wake.
+- **Always** adds the rule shown on the button to the bot's approvals for good. A command that
+  chains or redirects has no **Always**.
+- **Deny…** refuses it, with an optional reason that's passed to the bot.
+- **Answer…** replies to a question.
+
+The bot hears about each answer at its next wake.
+
+## The crew
+
+Each bot's card shows its goal, what wakes it, its tools, what it may do unattended, today's
+wakes and tokens against its budget, and how its last wake went.
+
+A bot you didn't create here, such as one that came with a pull, says **not enabled**, and one whose
+model, tools, approvals, triggers, workspace or budget changed since says **changed: enable again**.
+Nothing wakes either. **Enable…** shows what enabling allows, with a warning when the bot may run
+any shell command or is woken by GitHub events, and enables it once you confirm. See
+[Enabling a bot](/fuseraft-cli/bots/#enabling-a-bot).
+
+- **Chat** opens the [Chat](/fuseraft-web/guides/chat/) page as the bot, in its own session. That's
+  the conversation its wakes continue, so you can set the bot up, review its work or steer it. You
+  approve what it does there. While the chat is open, no wake starts. A bot that names a model
+  needs a [model profile](/fuseraft-web/guides/more/) for that model.
+- **Wake…** runs one wake now, with an optional message, and shows the bot's report when the wake
+  is done. You can leave the page while it runs. A wake runs inside the server, so a server restart
+  stops it: its log then shows it as **interrupted**, and a trigger it was woken for wakes it again.
+- **Message…** leaves the bot a message for its next wake.
+- **Log & notes** shows its notes and recent wakes, each with its report, denials and changed files.
+- **Pause** and **Resume** stop and restart its triggers. **Remove…** deletes the bot.
+
+**+ New Bot** creates one: a name, what it's for, its goal, whether it gets full tools or only
+reads, what wakes it, and what it may do unattended.
+
+## Triggers
+
+The page doesn't check triggers. To have bots wake on their schedule and events, run
+`fuseraft bot tick --watch` in the project, as the account the server runs bots for. Run it
+with that account's `FUSERAFT_HOME`, so the wakes land in the same inbox and log.
+
+Everything on the page runs the fuseraft `bot` commands in the project, against your fuseraft
+home and in your sandbox if you have one. A project outside your workspaces is refused.
+Bots need fuseraft CLI 1.40.0.

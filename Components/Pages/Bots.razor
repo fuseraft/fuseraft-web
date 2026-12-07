@@ -1,0 +1,595 @@
+@page "/bots"
+@implements IDisposable
+@inject BotService BotService
+@inject ReplService ReplService
+@inject WorkspaceService WorkspaceService
+@inject NavigationManager Nav
+
+<PageTitle>Bots — Fuseraft</PageTitle>
+
+<div class="page-header">
+    <h1>Bots</h1>
+    @if (_bots is not null)
+    {
+        <button class="btn btn-primary" @onclick="OpenNew">+ New Bot</button>
+    }
+</div>
+
+<p class="muted bots-intro">
+    A bot keeps working toward a goal on its own: a schedule, a failed CI run, a new issue or another bot wakes it.
+    It only does what its file allows, and leaves everything else here for you.
+    <a href="https://fuseraft.ai/fuseraft-cli/bots/" target="_blank" rel="noopener">How bots work</a>
+</p>
+
+<div class="form-group" style="max-width:600px">
+    <label class="form-label">Project</label>
+    <div class="input-with-btn">
+        <input @bind="_workspace" @bind:event="oninput" class="input" placeholder="/home/user/myproject" />
+        <button class="btn btn-sm" @onclick="() => _showPicker = !_showPicker">Browse…</button>
+        <button class="btn btn-sm btn-primary" @onclick="LoadAsync">Load</button>
+    </div>
+    @if (_showPicker)
+    {
+        <DirPicker InitialPath="@_workspace" OnSelect="OnDirSelected" OnClose="() => _showPicker = false" />
+    }
+    <p class="form-hint">Bots live in <code>.fuseraft/bots/</code> in the project. Their triggers fire while <code>fuseraft bot tick --watch</code> runs there.</p>
+</div>
+
+@if (_error is not null)
+{
+    <div class="error-banner">@_error</div>
+}
+@foreach (var (bot, run) in _finished)
+{
+    <div class="card bot-result bot-result-@(run.Failed ? "err" : run.Outcome == "complete" ? "ok" : "warn")">
+        <div class="card-body">
+            <div class="bot-result-head">
+                <strong>@bot</strong> <span class="status-badge @OutcomeClass(run.Outcome)">@run.Outcome</span>
+                <span class="muted small">@run.ToolCalls tool calls · @((run.InputTokens + run.OutputTokens).ToString("N0")) tokens</span>
+                <button class="btn-icon" title="Dismiss" @onclick="() => _finished.RemoveAll(f => f.Run.Id == run.Id)">✕</button>
+            </div>
+            @if (run.Error is { } err) { <div class="error-banner">@err</div> }
+            @if (run.Report is { Length: > 0 } report) { <Markdown Text="@report" /> }
+        </div>
+    </div>
+}
+
+@if (_loading && _bots is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_bots is not null)
+{
+    @if (_inbox.Count > 0)
+    {
+        <h2 class="section-title">Waiting on you <span class="status-badge badge-warn">@_inbox.Count</span></h2>
+        <div class="table-wrapper">
+            <table class="data-table bot-inbox">
+                <tbody>
+                    @foreach (var item in _inbox)
+                    {
+                        <tr>
+                            <td class="nowrap"><strong>@item.Bot</strong></td>
+                            <td>
+                                <span class="muted small">@(item.Kind == "question" ? "asks" : "wants to")</span>@(" ")
+                                @if (item.Kind == "question") { <span>@item.Description</span> } else { <Markdown Text="@item.Description" /> }
+                                <div class="muted small">@Ago(item.CreatedAt)</div>
+                            </td>
+                            <td><div class="bot-inbox-actions">
+                                @if (_replying == item.Id)
+                                {
+                                    <input class="input" @bind="_reply" @bind:event="oninput"
+                                           placeholder="@(item.Kind == "question" ? "Your answer" : "Why not? (optional, passed to the bot)")" />
+                                    <button class="btn btn-sm btn-primary" disabled="@(_busy || (item.Kind == "question" && string.IsNullOrWhiteSpace(_reply)))"
+                                            @onclick='() => item.Kind == "question" ? AnswerAsync(item) : DenyAsync(item)'>
+                                        @(item.Kind == "question" ? "Answer" : "Deny")
+                                    </button>
+                                    <button class="btn btn-sm" @onclick="() => _replying = null">Cancel</button>
+                                }
+                                else if (item.Kind == "question")
+                                {
+                                    <button class="btn btn-sm btn-primary" @onclick="() => StartReply(item)">Answer…</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="() => ApproveAsync(item, false)" title="Let this exact call through once, at the next wake">Approve once</button>
+                                    @if (item.SuggestedRule is { } rule)
+                                    {
+                                        <button class="btn btn-sm" disabled="@_busy" @onclick="() => ApproveAsync(item, true)" title="Adds &quot;@rule&quot; to the bot's approvals">Always</button>
+                                    }
+                                    <button class="btn btn-sm btn-danger" @onclick="() => StartReply(item)">Deny…</button>
+                                }
+                            </div></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="form-hint">The bot hears about each answer at its next wake.</p>
+    }
+
+    @if (_bots.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon"><Icon Name="bots" /></div>
+            <p>No bots in this project yet.</p>
+            <p class="muted">Use "+ New Bot" to create one, then chat with it to set it up.</p>
+        </div>
+    }
+    else
+    {
+        <h2 class="section-title">Crew</h2>
+        <div class="bot-grid">
+            @foreach (var bot in _bots)
+            {
+                var waking = _waking.Contains(bot.Name);
+                <div class="card bot-card">
+                    <div class="card-body">
+                        <div class="bot-head">
+                            <Icon Name="bots" />
+                            <strong class="bot-name">@bot.Name</strong>
+                            <span class="status-badge @StateClass(bot, waking)">@StateLabel(bot, waking)</span>
+                            @if (bot.PendingInbox > 0)
+                            {
+                                <span class="status-badge badge-warn">@bot.PendingInbox waiting on you</span>
+                            }
+                        </div>
+                        <p class="bot-desc">@bot.Description</p>
+                        <dl class="bot-facts">
+                            <dt>Goal</dt><dd>@bot.Goal</dd>
+                            <dt>Wakes on</dt>
+                            <dd>
+                                @if (bot.Triggers.Count == 0) { <span class="muted">only when you wake it</span> }
+                                @foreach (var t in bot.Triggers)
+                                {
+                                    <div>@t.Description @if (t.Next is { } next) { <span class="muted small">(next @next.ToLocalTime().ToString("ddd HH:mm"))</span> }</div>
+                                }
+                            </dd>
+                            <dt>Tools</dt><dd>@(bot.Tools is null ? "read-only" : bot.Tools.Contains("*") ? "all" : string.Join(", ", bot.Tools))</dd>
+                            <dt>Allowed</dt>
+                            <dd>
+                                @if (bot.Allow.Count == 0) { <span class="muted">nothing that needs approval</span> }
+                                @foreach (var a in bot.Allow) { <code class="bot-rule">@a</code> }
+                            </dd>
+                            <dt>Budget</dt>
+                            <dd>
+                                @bot.WakesToday/@bot.Budget.MaxWakesPerDay wakes today
+                                @if (bot.Budget.MaxTokensPerDay > 0) { <text> · @bot.TokensToday.ToString("N0")/@bot.Budget.MaxTokensPerDay.ToString("N0") tokens</text> }
+                                · @bot.Budget.MaxMinutes min@(bot.Budget.MaxTokens > 0 ? $" and {bot.Budget.MaxTokens:N0} tokens" : "") per wake
+                            </dd>
+                            <dt>Works in</dt><dd>@(bot.Workspace == "worktree" ? $"its own worktree, branch bots/{bot.Name}" : "this checkout")</dd>
+                            @if (bot.LastRun is { } last)
+                            {
+                                <dt>Last wake</dt>
+                                <dd><span class="status-badge @OutcomeClass(last.Outcome)">@last.Outcome</span> <span class="muted small">@Ago(last.StartedAt) · @last.Trigger</span></dd>
+                            }
+                        </dl>
+
+                        @if (_enableFor == bot.Name)
+                        {
+                            <div class="bot-enable-review">
+                                <p>Enabling lets its triggers and <em>Wake</em> run @bot.Name here, with nobody asked, using the tools, approvals, triggers and budget above.
+                                   A change to any of them turns it off until it's enabled again.</p>
+                                @if (bot.AnyShell) { <p class="text-warn">It may run any shell command with nobody asked.</p> }
+                                @if (bot.Tools is not null && bot.Triggers.Any(t => t.Event is "ciFailed" or "issueOpened"))
+                                {
+                                    <p class="text-warn">GitHub events wake it, and anyone who can open an issue or push a branch writes their text. Keep its approvals narrow.</p>
+                                }
+                                <div class="bot-actions">
+                                    <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="() => EnableAsync(bot)">Enable</button>
+                                    <button class="btn btn-sm" @onclick="() => _enableFor = null">Cancel</button>
+                                </div>
+                            </div>
+                        }
+                        else if (bot.NeedsEnabling)
+                        {
+                            <p class="bot-enable-note">@(bot.Enablement == "changed"
+                                ? "What it may do changed since it was enabled, so nothing wakes it. Review it and enable it again."
+                                : "Nothing wakes it until it's enabled here. Review what it may do, then enable it.")</p>
+                        }
+                        @if (_wakeFor == bot.Name)
+                        {
+                            <div class="input-with-btn bot-inline">
+                                <input class="input" @bind="_wakeMessage" @bind:event="oninput" placeholder="What should it do? Empty: check on its goal" />
+                                <button class="btn btn-sm btn-primary" @onclick="() => WakeAsync(bot)">Wake</button>
+                                <button class="btn btn-sm" @onclick="() => _wakeFor = null">Cancel</button>
+                            </div>
+                        }
+                        else if (_messageFor == bot.Name)
+                        {
+                            <div class="input-with-btn bot-inline">
+                                <input class="input" @bind="_message" @bind:event="oninput" placeholder="Given to it at its next wake" />
+                                <button class="btn btn-sm btn-primary" disabled="@string.IsNullOrWhiteSpace(_message)" @onclick="() => SendAsync(bot)">Send</button>
+                                <button class="btn btn-sm" @onclick="() => _messageFor = null">Cancel</button>
+                            </div>
+                        }
+                        <div class="bot-actions">
+                            <button class="btn btn-sm btn-primary" disabled="@(waking || IsWaking(bot))" @onclick="() => ChatAsync(bot)">Chat</button>
+                            @if (bot.NeedsEnabling)
+                            {
+                                <button class="btn btn-sm" @onclick="() => { _enableFor = bot.Name; _wakeFor = null; _messageFor = null; }">Enable…</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm" disabled="@(waking || bot.Busy is not null || bot.Paused)" @onclick="() => { _wakeFor = bot.Name; _messageFor = null; _wakeMessage = string.Empty; }">Wake…</button>
+                            }
+                            <button class="btn btn-sm" @onclick="() => { _messageFor = bot.Name; _wakeFor = null; _message = string.Empty; }">Message…</button>
+                            <button class="btn btn-sm" @onclick="() => OpenLogAsync(bot)">Log &amp; notes</button>
+                            <button class="btn btn-sm" disabled="@_busy" @onclick="() => SetPausedAsync(bot, !bot.Paused)">@(bot.Paused ? "Resume" : "Pause")</button>
+                            <button class="btn btn-sm btn-danger" disabled="@(waking || bot.Busy is not null)" @onclick="() => _removing = bot.Name">Remove…</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@if (_removing is { } removing)
+{
+    <div class="dialog-backdrop" @onclick="() => _removing = null">
+        <div class="dialog" @onclick:stopPropagation>
+            <div class="dialog-header">
+                <h2>Remove @removing?</h2>
+                <button class="btn-icon" @onclick="() => _removing = null">✕</button>
+            </div>
+            <p>Its file, notes, run log and inbox are deleted. A worktree with uncommitted changes is kept.</p>
+            <div class="dialog-footer">
+                <button class="btn" @onclick="() => _removing = null">Cancel</button>
+                <button class="btn btn-danger" disabled="@_busy" @onclick="RemoveAsync">Remove</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_log is { } log)
+{
+    <div class="dialog-backdrop" @onclick="() => _log = null">
+        <div class="dialog dialog-wide" @onclick:stopPropagation>
+            <div class="dialog-header">
+                <h2>@log.Bot.Name</h2>
+                <button class="btn-icon" @onclick="() => _log = null">✕</button>
+            </div>
+            <h3>Notes</h3>
+            @if (string.IsNullOrWhiteSpace(log.Bot.Notes)) { <p class="muted">No notes yet. The bot writes them at the end of each wake.</p> }
+            else { <div class="bot-notes"><Markdown Text="@log.Bot.Notes" /></div> }
+            <h3>Wakes</h3>
+            @if (log.Runs.Count == 0) { <p class="muted">It hasn't been woken yet.</p> }
+            @foreach (var run in log.Runs.AsEnumerable().Reverse())
+            {
+                <div class="bot-run">
+                    <div class="bot-result-head">
+                        <span class="status-badge @OutcomeClass(run.Outcome)">@run.Outcome</span>
+                        <span>@run.StartedAt.ToLocalTime().ToString("ddd d MMM HH:mm")</span>
+                        <span class="muted small">by @run.Trigger · @run.ToolCalls tool calls · @((run.InputTokens + run.OutputTokens).ToString("N0")) tokens</span>
+                    </div>
+                    @if (run.Outcome != "complete" && run.Missing is { } missing) { <p class="muted small">Judge: @missing</p> }
+                    @foreach (var d in run.Denied) { <div class="small">Denied: <Markdown Text="@d" /></div> }
+                    @if (run.FilesChanged.Count > 0) { <div class="small muted">Changed: @string.Join(", ", run.FilesChanged)</div> }
+                    @if (run.Error is { } err) { <div class="error-banner">@err</div> }
+                    @if (run.Report is { Length: > 0 } report) { <Markdown Text="@report" /> }
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@if (_new is { } nb)
+{
+    <div class="dialog-backdrop" @onclick="() => _new = null">
+        <div class="dialog" @onclick:stopPropagation>
+            <div class="dialog-header">
+                <h2>New Bot</h2>
+                <button class="btn-icon" @onclick="() => _new = null">✕</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Name</label>
+                <input class="input" @bind="nb.Name" placeholder="ci-medic" />
+                <p class="form-hint">Lowercase letters, digits, - or _.</p>
+            </div>
+            <div class="form-group">
+                <label class="form-label">What it's for</label>
+                <input class="input" @bind="nb.Description" placeholder="Keeps main green" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Goal</label>
+                <input class="input" @bind="nb.Goal" placeholder="main's CI passes, and every failure has a fix or an issue" />
+                <p class="form-hint">The ongoing outcome it works toward, over many wakes.</p>
+            </div>
+            <div class="form-group">
+                <label class="checkbox-label"><input type="checkbox" @bind="nb.FullTools" /> Full tools: files, shell and git (otherwise read-only)</label>
+                <label class="checkbox-label"><input type="checkbox" @bind="nb.Worktree" /> Its own git worktree, on branch <code>bots/&lt;name&gt;</code></label>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Wakes on</label>
+                @foreach (var (ev, label) in Events)
+                {
+                    <label class="checkbox-label">
+                        <input type="checkbox" checked="@nb.Events.Contains(ev)" @onchange="e => Toggle(nb.Events, ev, (bool)e.Value!)" /> @label
+                    </label>
+                }
+                <input class="input" @bind="nb.Cron" placeholder="Schedule (cron), e.g. 0 9 * * 1-5 for weekday mornings" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Allowed while nobody watches <span class="form-optional">(one per line)</span></label>
+                <textarea class="input" rows="3" @bind="_allowText" placeholder="write_file&#10;shell: dotnet test"></textarea>
+                <p class="form-hint">Anything else it needs approval for is denied and waits here.</p>
+            </div>
+            @if (_newError is not null) { <div class="error-banner">@_newError</div> }
+            <div class="dialog-footer">
+                <button class="btn" @onclick="() => _new = null">Cancel</button>
+                <button class="btn btn-primary" disabled="@_busy" @onclick="CreateAsync">Create</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (string Event, string Label)[] Events =
+    [
+        ("ciFailed", "A failed CI run (needs gh)"),
+        ("issueOpened", "A new issue (needs gh)"),
+        ("mail", "A message from another bot"),
+    ];
+
+    private string  _workspace = string.Empty;
+    private bool    _showPicker;
+    private bool    _loading;
+    private bool    _busy;
+    private string? _error;
+    private List<WireBot>? _bots;
+    private List<WireBotInboxItem> _inbox = [];
+    private readonly HashSet<string> _waking = [];
+    private readonly List<(string Bot, WireBotRun Run)> _finished = [];
+    private string? _replying;
+    private string  _reply = string.Empty;
+    private string? _wakeFor;
+    private string  _wakeMessage = string.Empty;
+    private string? _messageFor;
+    private string  _message = string.Empty;
+    private string? _removing;
+    private (WireBot Bot, List<WireBotRun> Runs)? _log;
+    private NewBot? _new;
+    private string  _allowText = string.Empty;
+    private string? _newError;
+    private PeriodicTimer? _timer;
+    private bool    _disposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _workspace = WorkspaceService.Current;
+        if (!string.IsNullOrWhiteSpace(_workspace)) await LoadAsync();
+        if (RendererInfo.IsInteractive) _ = PollAsync();
+    }
+
+    /// <summary>A wake from a trigger, or a chat, changes what's shown without anyone touching this page.</summary>
+    private async Task PollAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync())
+                if (_bots is not null && !_busy && _new is null && _replying is null)
+                    await InvokeAsync(async () => { await LoadAsync(quiet: true); StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task LoadAsync() => await LoadAsync(quiet: false);
+
+    private async Task LoadAsync(bool quiet)
+    {
+        if (string.IsNullOrWhiteSpace(_workspace)) return;
+        if (!quiet) { _loading = true; _error = null; }
+        try
+        {
+            WorkspaceService.Set(_workspace);
+            var bots  = BotService.ListAsync(_workspace);
+            var inbox = BotService.InboxAsync(_workspace);
+            _bots  = await bots;
+            _inbox = await inbox;
+            if (quiet) _error = null;
+        }
+        catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException or ArgumentException)
+        {
+            if (!quiet) _bots = null;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnDirSelected(string path)
+    {
+        _workspace  = path;
+        _showPicker = false;
+        await LoadAsync();
+    }
+
+    private async Task Act(Func<Task> action)
+    {
+        _busy  = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is FuseraftCliException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await LoadAsync(quiet: true);
+    }
+
+    private void StartReply(WireBotInboxItem item)
+    {
+        _replying = item.Id;
+        _reply    = string.Empty;
+    }
+
+    private Task ApproveAsync(WireBotInboxItem item, bool always) =>
+        Act(() => BotService.ApproveAsync(_workspace, item.Bot, item.Id, always));
+
+    private Task DenyAsync(WireBotInboxItem item) =>
+        Act(async () => { await BotService.DenyAsync(_workspace, item.Bot, item.Id, _reply); _replying = null; });
+
+    private Task AnswerAsync(WireBotInboxItem item) =>
+        Act(async () => { await BotService.AnswerAsync(_workspace, item.Bot, item.Id, _reply); _replying = null; });
+
+    private Task SendAsync(WireBot bot) =>
+        Act(async () => { await BotService.SendAsync(_workspace, bot.Name, _message); _messageFor = null; });
+
+    private string? _enableFor;
+
+    private Task EnableAsync(WireBot bot) =>
+        Act(async () => { _enableFor = null; await BotService.EnableAsync(_workspace, bot.Name); });
+
+    private Task SetPausedAsync(WireBot bot, bool paused) =>
+        Act(() => BotService.SetPausedAsync(_workspace, bot.Name, paused));
+
+    private Task RemoveAsync() =>
+        Act(async () => { var name = _removing!; _removing = null; await BotService.RemoveAsync(_workspace, name); });
+
+    private static bool IsWaking(WireBot bot) => bot.Busy is { } b && !b.StartsWith("a chat", StringComparison.Ordinal);
+
+    /// <summary>A wake runs as long as the bot works; the page carries on, and shows the outcome when it's over.</summary>
+    private async Task WakeAsync(WireBot bot)
+    {
+        var workspace = _workspace;
+        var message   = _wakeMessage;
+        _wakeFor = null;
+        _waking.Add(bot.Name);
+        try
+        {
+            var run = await BotService.WakeAsync(workspace, bot.Name, message);
+            _finished.RemoveAll(f => f.Bot == bot.Name);
+            _finished.Insert(0, (bot.Name, run));
+        }
+        catch (FuseraftCliException ex)
+        {
+            _error = $"{bot.Name}: {ex.Message}";
+        }
+        finally
+        {
+            _waking.Remove(bot.Name);
+        }
+        if (_disposed) return;
+        await LoadAsync(quiet: true);
+    }
+
+    private async Task ChatAsync(WireBot bot)
+    {
+        // One chat per bot: the bot's lock lets only one in.
+        var open = ReplService.GetSessions(Current.User).FirstOrDefault(s => s.Bot == bot.Name && s.Cwd == _workspace);
+        if (open is not null)
+        {
+            Nav.NavigateTo($"/chat?session={Uri.EscapeDataString(open.Key)}");
+            return;
+        }
+        _error = null;
+        try
+        {
+            var key = await ReplService.StartBotChatAsync(Current.User, _workspace, bot);
+            Nav.NavigateTo($"/chat?session={Uri.EscapeDataString(key)}");
+        }
+        catch (Exception ex) when (ex is FuseraftCliException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task OpenLogAsync(WireBot bot)
+    {
+        _error = null;
+        try
+        {
+            var show = BotService.ShowAsync(_workspace, bot.Name);
+            var runs = BotService.LogAsync(_workspace, bot.Name);
+            _log = (await show, await runs);
+        }
+        catch (FuseraftCliException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void OpenNew()
+    {
+        _new       = new NewBot();
+        _allowText = string.Empty;
+        _newError  = null;
+    }
+
+    private static void Toggle(List<string> list, string value, bool on)
+    {
+        list.Remove(value);
+        if (on) list.Add(value);
+    }
+
+    private async Task CreateAsync()
+    {
+        var nb = _new!;
+        if (string.IsNullOrWhiteSpace(nb.Name) || string.IsNullOrWhiteSpace(nb.Description) || string.IsNullOrWhiteSpace(nb.Goal))
+        {
+            _newError = "A bot needs a name, what it's for and a goal.";
+            return;
+        }
+        nb.Allow = [.. _allowText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        _busy = true;
+        try
+        {
+            await BotService.CreateAsync(_workspace, nb);
+            _new = null;
+        }
+        catch (FuseraftCliException ex)
+        {
+            _newError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await LoadAsync(quiet: true);
+    }
+
+    private static string StateLabel(WireBot bot, bool waking) =>
+        waking || IsWaking(bot) ? "● awake"
+        : bot.Enablement == "changed" ? "changed: enable again"
+        : bot.NeedsEnabling ? "not enabled"
+        : bot.Busy is not null ? "● in a chat"
+        : bot.Paused ? "paused"
+        : bot.LastRun is null ? "never woken"
+        : "idle";
+
+    private static string StateClass(WireBot bot, bool waking) =>
+        waking || bot.Busy is not null ? "badge-blue badge-pulse" : bot.Paused || bot.NeedsEnabling ? "badge-warn" : "badge-muted";
+
+    private static string OutcomeClass(string outcome) => outcome switch
+    {
+        "complete" => "badge-ok",
+        "failed" or "timedOut" or "judgeFailed" or "overBudget" => "badge-err",
+        "blocked" or "stalled" or "capped" or "interrupted" => "badge-warn",
+        _ => "badge-muted",
+    };
+
+    private static string Ago(DateTimeOffset at)
+    {
+        var span = DateTimeOffset.UtcNow - at;
+        return span.TotalMinutes < 1 ? "just now"
+             : span.TotalMinutes < 60 ? $"{(int)span.TotalMinutes}m ago"
+             : span.TotalHours < 24 ? $"{(int)span.TotalHours}h ago"
+             : $"{(int)span.TotalDays}d ago";
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer?.Dispose();
+    }
+}

@@ -36,6 +36,36 @@ public sealed class ReplServiceTests : IDisposable
         Assert.NotNull(repl.GetSession(bob, key));
     }
 
+    [Fact]
+    public async Task A_bot_chat_runs_as_the_bot_in_its_own_session()
+    {
+        var bob = _accounts.Add("bob", roots: ["/w"]);
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        _cli.Bridges.Enqueue(new FakeBridge().Send(Ready()));
+        var repl = new ReplService(_profiles, _cli, _broker);
+
+        var key = await repl.StartBotChatAsync(bob, "/w", new WireBot { Name = "medic", SessionId = "s9" });
+
+        Assert.Equal(["repl", "--vscode", "--no-banner", "--bot", "medic", "--model", "grok-4.7", "--resume", "s9"], _cli.Started[0].Args);
+        Assert.Equal(Path.GetFullPath("/w"), _cli.Started[0].Cwd);
+        Assert.Equal(Path.GetFullPath("/w"), _cli.Environments[0]!["FUSERAFT_BOT_ROOT"]);
+        Assert.Equal("medic", _cli.Tags[0]!.Extra["bot"]);
+        Assert.Equal("medic", repl.GetSession(bob, key)!.Bot);
+    }
+
+    [Fact]
+    public async Task A_bot_on_a_model_with_no_profile_says_so()
+    {
+        var bob = _accounts.Add("bob", roots: ["/w"]);
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        var repl = new ReplService(_profiles, _cli, _broker);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            repl.StartBotChatAsync(bob, "/w", new WireBot { Name = "medic", Model = "claude-sonnet-5-5" }));
+        Assert.Contains("Add a model profile", ex.Message);
+        Assert.Empty(_cli.Started);
+    }
+
     [Theory]
     [InlineData("", "", new string[0])]
     [InlineData("other", "https://gw.example/v1", new[] { "--endpoint", "https://gw.example/v1" })]

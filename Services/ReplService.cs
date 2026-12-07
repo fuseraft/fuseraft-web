@@ -43,6 +43,8 @@ public sealed class ActiveReplSession : IDisposable
     public string        ModelId   { get; set; }  = "";
     /// <summary>The directory the chat runs in; its tools are sandboxed to it.</summary>
     public string?       Cwd       { get; init; }
+    /// <summary>The bot the chat runs as (<c>repl --bot</c>), or null for an ordinary chat.</summary>
+    public string?       Bot       { get; init; }
     public DateTimeOffset StartedAt { get; init; } = DateTimeOffset.UtcNow;
 
     public ReplStatus Status         { get; set; } = ReplStatus.Idle;
@@ -169,6 +171,41 @@ public sealed class ReplService : IDisposable
         return key;
     }
 
+    /// <summary>
+    /// A chat with one of a workspace's bots, continuing the bot's own session when it has one. It runs on the
+    /// profile for the bot's model, or the first profile when the bot names none.
+    /// </summary>
+    public async Task<string> StartBotChatAsync(WebUser user, string workspaceDir, WireBot bot)
+    {
+        var cwd = WorkspaceAccess.For(user).Check(workspaceDir);
+        var profiles = await _profiles.For(user).ListAsync();
+        var profile = (bot.Model is { Length: > 0 } model
+                ? profiles.FirstOrDefault(p => p.ModelId == model)
+                  ?? throw new InvalidOperationException($"{bot.Name} runs on {model}. Add a model profile for it to chat with it here.")
+                : profiles.FirstOrDefault())
+            ?? throw new InvalidOperationException("No model profiles configured.");
+
+        var key     = NewKey();
+        var session = new ActiveReplSession
+        {
+            Key       = key,
+            SessionId = bot.SessionId ?? key,
+            OwnerId   = user.Id,
+            ProfileId = profile.Id,
+            ModelId   = profile.ModelId,
+            Cwd       = cwd,
+            Bot       = bot.Name,
+            InputWhileBusy = await InputWhileBusyAsync(),
+        };
+        _sessions[key] = session;
+
+        var args = new List<string> { "repl", "--vscode", "--no-banner", "--bot", bot.Name, "--model", profile.ModelId };
+        if (bot.SessionId is { Length: > 0 } sid) args.AddRange(["--resume", sid]);
+        args.AddRange(ConnectionArgs(profile));
+        await SpawnAsync(user, key, session, profile, args);
+        return key;
+    }
+
     public async Task<string> ResumeSnapshotAsync(WebUser user, string snapshotSessionId)
     {
         var snapshot = (await ListSnapshotsAsync(user)).FirstOrDefault(s => s.SessionId == snapshotSessionId)
@@ -211,6 +248,8 @@ public sealed class ReplService : IDisposable
     {
         // This page answers ask_user questions; without it the agent isn't given the tool.
         var env = new Dictionary<string, string> { ["FUSERAFT_VSCODE_QUESTIONS"] = "1" };
+        // A bot whose session resumes on its worktree still finds its file in the workspace.
+        if (session.Bot is not null && session.Cwd is not null) env["FUSERAFT_BOT_ROOT"] = session.Cwd;
         // Inject the profile's API key as FUSERAFT_API_KEY — same channel the VS Code
         // extension uses so the CLI picks it up in --vscode mode.
         if (await _profiles.For(user).GetKeyAsync(profile.Id) is { Length: > 0 } apiKey)
@@ -222,6 +261,7 @@ public sealed class ReplService : IDisposable
             Extra = { ["key"] = key, ["profileId"] = profile.Id, ["modelId"] = session.ModelId, ["sessionId"] = session.SessionId },
         };
         if (session.Cwd is not null) tag.Extra["cwd"] = session.Cwd;
+        if (session.Bot is not null) tag.Extra["bot"] = session.Bot;
         // Recorded for whichever server adopts the chat, which may find a different fuseraft installed.
         if (session.InputWhileBusy) tag.Extra["inputWhileBusy"] = "1";
 
@@ -265,6 +305,7 @@ public sealed class ReplService : IDisposable
             ProfileId = tag.Extra.GetValueOrDefault("profileId") ?? "",
             ModelId   = tag.Extra.GetValueOrDefault("modelId") ?? "",
             Cwd       = tag.Extra.GetValueOrDefault("cwd"),
+            Bot       = tag.Extra.GetValueOrDefault("bot"),
             StartedAt = tag.StartedAt,
             InputWhileBusy = tag.Extra.GetValueOrDefault("inputWhileBusy") == "1",
         };
@@ -949,8 +990,9 @@ public sealed class ReplService : IDisposable
     public IEnumerable<ActiveReplSession> GetSessions(WebUser user) =>
         _sessions.Values.Where(s => s.OwnerId == user.Id).OrderByDescending(s => s.StartedAt);
 
-    public Task<List<WireReplSession>> ListSnapshotsAsync(WebUser user) =>
-        _cli.ForUser(user).ListAsync<WireReplSession>("sessions", "--repl", "--json");
+    /// <summary>The user's saved chats. A bot's conversation isn't one: it's resumed from the Bots page, as the bot.</summary>
+    public async Task<List<WireReplSession>> ListSnapshotsAsync(WebUser user) =>
+        [.. (await _cli.ForUser(user).ListAsync<WireReplSession>("sessions", "--repl", "--json")).Where(s => s.Bot is null)];
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 

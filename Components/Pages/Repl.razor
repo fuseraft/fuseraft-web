@@ -136,6 +136,10 @@ else
         <div class="repl-view">
             <div class="repl-session-bar">
                 <code class="repl-session-id">@session.SessionId</code>
+                @if (session.Bot is { } bot)
+                {
+                    <a class="repl-bot-badge" href="/bots" title="This chat runs as the bot @bot, in its own session"><Icon Name="bots" /> @bot</a>
+                }
                 <button class="btn btn-sm btn-ghost repl-model-btn @(_panel == "model" ? "active" : "")"
                         title="Switch this chat's model" @onclick='() => TogglePanel("model")'>@session.ModelId ▾</button>
                 @if (session.Cwd is { Length: > 0 } cwd)
@@ -276,7 +280,11 @@ else
                 {
                     <div class="repl-welcome">
                         <p>
-                            @if (session.Cwd is { Length: > 0 } home)
+                            @if (session.Bot is { } botName)
+                            {
+                                <text>You're talking to the bot <strong>@botName</strong>, in the same conversation its wakes continue. Set it up, review what it did, or steer it; you approve what it does here.</text>
+                            }
+                            else if (session.Cwd is { Length: > 0 } home)
                             {
                                 <text>Ask about the code in <code title="@home">@(Path.GetFileName(home.TrimEnd('/', '\\')) is { Length: > 0 } folder ? folder : home)</code>, or have it make changes; it asks before writing files or running commands.</text>
                             }
@@ -513,6 +521,8 @@ else
     private string? _missingWorkspace;
     private string  _toolsQuery      = "";
 
+    [SupplyParameterFromQuery] public string? Session { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         _profiles  = await ProfileService.ListAsync();
@@ -522,8 +532,9 @@ else
         if (_profiles.Count > 0)
             _selectedProfileId = _profiles[0].Id;
 
-        // Re-attach to any session left open from a previous page visit.
-        _activeSessionId = ReplService.GetSessions(Current.User).FirstOrDefault()?.Key;
+        // The chat a link asked for (the Bots page opens one), or any session left open from a previous page visit.
+        _activeSessionId = (Session is not null ? ReplService.GetSession(Current.User, Session)?.Key : null)
+                        ?? ReplService.GetSessions(Current.User).FirstOrDefault()?.Key;
 
         if (RendererInfo.IsInteractive)
         {
