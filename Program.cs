@@ -119,6 +119,7 @@ builder.Services.AddSingleton(sp => new DaemonStore(Path.Combine(web.ResolvedDat
     sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<DaemonStore>>()));
 builder.Services.AddSingleton<DaemonService>();
 builder.Services.AddSingleton<fuseraft.Web.Services.Daemons.DaemonBots>();
+builder.Services.AddSingleton(_ => new fuseraft.Web.Services.AuditWitness(Path.Combine(web.ResolvedDataDirectory, "audit-heads.json")));
 builder.Services.AddSingleton(sp => new McpServerStore(Path.Combine(web.ResolvedDataDirectory, "mcp-servers.json"),
     sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<McpServerStore>>()));
 builder.Services.AddSingleton<McpProbe>();

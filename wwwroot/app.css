@@ -2374,3 +2374,8 @@ kbd {
 .repl-bot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px; border-radius: 999px;
   background: var(--info-dim); color: var(--info); text-decoration: none; }
 .repl-bot-badge svg { width: 13px; height: 13px; }
+
+.bot-notice .card-body { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.bot-audit { display: flex; flex-direction: column; gap: 0.35rem; max-height: 24rem; overflow-y: auto; margin-bottom: 1rem; }
+.bot-audit-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; font-size: 0.875rem; }
+.bot-audit-line p { margin: 0; }
