@@ -272,6 +272,10 @@ public sealed record WireBot
     public long                 TokensToday  { get; init; }
     /// <summary>A personal bot: it runs on the machine it's defined on, outside the project's crew.</summary>
     public bool                 Personal     { get; init; }
+    /// <summary><c>approvals.ask</c>: calls a person approves every time (CLI 1.41.0+).</summary>
+    public List<string>         Ask          { get; init; } = [];
+    /// <summary><c>approvals.deny</c>: calls refused outright (CLI 1.41.0+).</summary>
+    public List<string>         Deny         { get; init; } = [];
 
     /// <summary>Nothing wakes the bot until a person enables it (again).</summary>
     public bool NeedsEnabling => Enablement is "notEnabled" or "changed";
