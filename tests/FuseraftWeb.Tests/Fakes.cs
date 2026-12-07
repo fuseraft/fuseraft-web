@@ -43,6 +43,15 @@ internal sealed class FakeCli() : FuseraftCli(Options.Create(new FuseraftCliOpti
         return this;
     }
 
+    /// <summary>Every environment a caller added with <see cref="WithEnvironment"/>.</summary>
+    public List<IReadOnlyDictionary<string, string>> Added { get; } = [];
+
+    public override FuseraftCli WithEnvironment(IReadOnlyDictionary<string, string> environment)
+    {
+        Added.Add(environment);
+        return this;
+    }
+
     protected override Task<JsonDocument> QueryAsync(string[] args, string? workingDirectory = null,
         IReadOnlyDictionary<string, string>? environment = null)
     {

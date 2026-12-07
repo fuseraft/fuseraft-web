@@ -15,6 +15,7 @@ secrets in the environment rather than the file.
 | `Fuseraft:Binary` | `fuseraft` | The fuseraft CLI: a path, or a name on `PATH` |
 | `Fuseraft:DataDirectory` | `~/.fuseraft-web` | Accounts, cookie-signing keys, saved daemons, and new accounts' homes and workspaces (mode 700) |
 | `Fuseraft:RunSchedules` | `true` | Run every account's due [scheduled jobs](/fuseraft-web/guides/more/#schedule) once a minute |
+| `Fuseraft:RunCrews` | `true` | Run every [shared crew](/fuseraft-web/guides/crews/)'s bot triggers once a minute |
 | `Fuseraft:KeyCertificate` | | A `.pfx` with an RSA key that encrypts the data-protection keys. See [What to back up](/fuseraft-web/deploy/backups/) |
 | `Fuseraft:PublicUrl` | | The address people reach the server at, such as `https://fuseraft.example.com`, for links in emails and webhooks |
 | `ASPNETCORE_URLS` | `http://localhost:5000` | Where to listen |

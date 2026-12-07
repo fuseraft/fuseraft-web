@@ -20,7 +20,8 @@ tools that change things.
 :::
 
 The **Bots** page works on one project at a time. Pick it at the top, and the page lists the
-project's bots (from `.fuseraft/bots/`) and their inboxes. It refreshes every few seconds, so
+project's bots (from `.fuseraft/bots/`) and their inboxes. When you're in a [shared crew](/fuseraft-web/guides/crews/),
+**Whose bots** switches to its bots, which this server runs for the team, with what you may do set by your role. It refreshes every few seconds, so
 wakes started elsewhere show up on their own.
 
 ## Waiting on you
@@ -95,4 +96,4 @@ with that account's `FUSERAFT_HOME`, so the wakes land in the same inbox and log
 
 Everything on the page runs the fuseraft `bot` commands in the project, against your fuseraft
 home and in your sandbox if you have one. A project outside your workspaces is refused.
-Bots need fuseraft CLI 1.40.0. Crews, personal bots and other machines need 1.41.0.
+Bots need fuseraft CLI 1.40.0. Crews, personal bots, other machines and shared crews need 1.41.0.

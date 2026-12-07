@@ -276,6 +276,8 @@ public sealed record WireBot
     public List<string>         Ask          { get; init; } = [];
     /// <summary><c>approvals.deny</c>: calls refused outright (CLI 1.41.0+).</summary>
     public List<string>         Deny         { get; init; } = [];
+    /// <summary><c>approvals.approvers</c>: who may approve each ask rule that names anyone (CLI 1.41.0+).</summary>
+    public Dictionary<string, List<string>> Approvers { get; init; } = [];
 
     /// <summary>Nothing wakes the bot until a person enables it (again).</summary>
     public bool NeedsEnabling => Enablement is "notEnabled" or "changed";
@@ -363,6 +365,8 @@ public sealed record WireBotInboxItem
     public string?        ResolvedBy    { get; init; }
     /// <summary>For an "always" approval, the bot file its rule was written into; null when it was kept as a grant (CLI 1.41.0+).</summary>
     public string?        RuleAddedTo   { get; init; }
+    /// <summary>Who may approve it, by user name or crew role; empty means anyone who may answer (CLI 1.41.0+).</summary>
+    public List<string>   Approvers     { get; init; } = [];
 }
 
 /// <summary>A call a bot asked to make, as its audit log records it.</summary>

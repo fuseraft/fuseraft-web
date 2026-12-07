@@ -48,6 +48,9 @@ public sealed class WebOptions
     /// <summary>Tick every user's <c>fuseraft schedule run</c> once a minute, so scheduled jobs run without cron.</summary>
     public bool RunSchedules { get; set; } = true;
 
+    /// <summary>Tick every shared crew's <c>fuseraft bot tick</c> once a minute, so its bots' triggers fire here.</summary>
+    public bool RunCrews { get; set; } = true;
+
     /// <summary>
     /// A .pfx whose key encrypts the data-protection keys in <c>keys/</c> (which sign cookies and encrypt saved daemon
     /// tokens). Its password comes from <see cref="KeyCertificatePasswordVariable"/>. Keep it somewhere other than the

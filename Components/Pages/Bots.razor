@@ -7,12 +7,14 @@
 @inject fuseraft.Web.Services.Daemons.DaemonBots DaemonBots
 @inject CurrentUser Current
 @inject fuseraft.Web.Services.AuditWitness Witness
+@inject fuseraft.Web.Services.Crews.CrewService CrewSvc
+@using fuseraft.Web.Services.Crews
 
 <PageTitle>Bots — Fuseraft</PageTitle>
 
 <div class="page-header">
     <h1>Bots</h1>
-    @if (_bots is not null)
+    @if (_bots is not null && Svc.Can(CrewPermission.Manage))
     {
         <button class="btn btn-primary" @onclick="OpenNew">+ New Bot</button>
     }
@@ -24,6 +26,31 @@
     <a href="https://fuseraft.ai/fuseraft-cli/bots/" target="_blank" rel="noopener">How bots work</a>
 </p>
 
+@if (_myCrews.Count > 0)
+{
+    <div class="form-group" style="max-width:600px">
+        <label class="form-label">Whose bots</label>
+        <select class="input" value="@(CrewId ?? "")" @onchange="OnWhoseChanged">
+            <option value="">Your project</option>
+            @foreach (var v in _myCrews) { <option value="@v.Crew.Id">Shared crew: @v.Crew.Name (@v.Role?.ToString().ToLowerInvariant())</option> }
+        </select>
+    </div>
+}
+
+@if (_crewView is { } shared)
+{
+    <p class="bot-crew-line">
+        <span class="status-badge badge-blue">shared crew</span>
+        <strong>@shared.Crew.Name</strong>
+        <span class="status-badge @(shared.Role == CrewRole.Owner ? "badge-ok" : "badge-muted")">you're @(shared.Role == CrewRole.Viewer ? "a" : "an") @shared.Role?.ToString().ToLowerInvariant()</span>
+        <span class="muted small mono">@shared.Crew.Project</span>
+        <a class="small" href="/crews">Members and model</a>
+    </p>
+    <p class="form-hint">Its bots run here, in the crew's own home with its own model key, and its triggers fire on this server.
+        What you do is recorded in each bot's audit log under your name.</p>
+}
+else
+{
 <div class="form-group" style="max-width:600px">
     <label class="form-label">Project</label>
     <div class="input-with-btn">
@@ -37,6 +64,7 @@
     }
     <p class="form-hint">Bots live in <code>.fuseraft/bots/</code> in the project. Their triggers fire while <code>fuseraft bot tick --watch</code> or <code>fuseraft bot serve</code> runs there.</p>
 </div>
+}
 
 @if (_error is not null)
 {
@@ -80,10 +108,14 @@ else if (_bots is not null)
                             <td>
                                 <span class="muted small">@(item.Kind == "question" ? "asks" : "wants to")</span>@(" ")
                                 @if (item.Kind == "question") { <span>@item.Description</span> } else { <Markdown Text="@item.Description" /> }
-                                <div class="muted small">@Ago(item.CreatedAt)</div>
+                                <div class="muted small">@Ago(item.CreatedAt)@if (item.Approvers.Count > 0) { <text> · approved by @string.Join(", ", item.Approvers)</text> }</div>
                             </td>
                             <td><div class="bot-inbox-actions">
-                                @if (_replying == item.Id)
+                                @if (!Svc.MayAnswer(item))
+                                {
+                                    <span class="muted small">@(item.Approvers.Count > 0 && Svc.Can(CrewPermission.Answer) ? $"for {string.Join(", ", item.Approvers)}" : "operators answer")</span>
+                                }
+                                else if (_replying == item.Id)
                                 {
                                     <input class="input" @bind="_reply" @bind:event="oninput"
                                            placeholder="@(item.Kind == "question" ? "Your answer" : "Why not? (optional, passed to the bot)")" />
@@ -100,7 +132,7 @@ else if (_bots is not null)
                                 else
                                 {
                                     <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="() => ApproveAsync(item, false)" title="Let this exact call through once, at the next wake">Approve once</button>
-                                    @if (item.SuggestedRule is { } rule)
+                                    @if (item.SuggestedRule is { } rule && Svc.Can(CrewPermission.Manage))
                                     {
                                         <button class="btn btn-sm" disabled="@_busy" @onclick="() => ApproveAsync(item, true)" title="Adds &quot;@rule&quot; to the bot's approvals">Always</button>
                                     }
@@ -133,13 +165,13 @@ else if (_bots is not null)
                 {
                     case "here":
                         <span class="status-badge badge-ok">this machine</span> <span>The crew runs here: its triggers fire on this machine and on no other.</span>
-                        <button class="btn btn-sm" disabled="@_busy" @onclick="ReleaseCrewAsync" title="Lets the next machine with the crew running take it at once">Hand off</button>
+                        @if (Svc.Can(CrewPermission.Manage)) { <button class="btn btn-sm" disabled="@_busy" @onclick="ReleaseCrewAsync" title="Lets the next machine with the crew running take it at once">Hand off</button> }
                         break;
                     case "elsewhere":
                         <span class="status-badge badge-muted">@crew.Holder</span>
                         <span>The crew runs on @crew.Holder@(crew.RenewedAt is { } r ? $", checked in {Ago(r)}" : "").
                               Its shared bots don't wake here; personal ones do.</span>
-                        <button class="btn btn-sm" disabled="@_busy" @onclick="TakeCrewAsync">Take over</button>
+                        @if (Svc.Can(CrewPermission.Manage)) { <button class="btn btn-sm" disabled="@_busy" @onclick="TakeCrewAsync">Take over</button> }
                         break;
                     case "unavailable":
                         <span class="status-badge badge-err">unknown</span> <span>@(crew.Problem ?? "Where the crew runs couldn't be checked.") Shared bots don't wake until it can be.</span>
@@ -191,7 +223,11 @@ else if (_bots is not null)
                             {
                                 <dt>Asks you</dt>
                                 <dd title="A person approves each of these every time, even where Allowed covers it.">
-                                    @foreach (var a in bot.Ask) { <code class="bot-rule">@a</code> }
+                                    @foreach (var a in bot.Ask)
+                                    {
+                                        <code class="bot-rule">@a</code>
+                                        @if (bot.Approvers.TryGetValue(a, out var who)) { <span class="muted small">(@string.Join(", ", who))</span> }
+                                    }
                                 </dd>
                             }
                             @if (bot.Deny.Count > 0)
@@ -254,19 +290,32 @@ else if (_bots is not null)
                             </div>
                         }
                         <div class="bot-actions">
-                            <button class="btn btn-sm btn-primary" disabled="@(waking || IsWaking(bot) || elsewhere is not null)" title="@elsewhere" @onclick="() => ChatAsync(bot)">Chat</button>
+                            @if (Svc.Gate is null)
+                            {
+                                @* A crew's chats would share one conversation among its members; they come later, private to each. *@
+                                <button class="btn btn-sm btn-primary" disabled="@(waking || IsWaking(bot) || elsewhere is not null)" title="@elsewhere" @onclick="() => ChatAsync(bot)">Chat</button>
+                            }
                             @if (bot.NeedsEnabling)
                             {
-                                <button class="btn btn-sm" @onclick="() => { _enableFor = bot.Name; _wakeFor = null; _messageFor = null; }">Enable…</button>
+                                @if (Svc.Can(CrewPermission.Manage))
+                                {
+                                    <button class="btn btn-sm" @onclick="() => { _enableFor = bot.Name; _wakeFor = null; _messageFor = null; }">Enable…</button>
+                                }
                             }
-                            else
+                            else if (Svc.Can(CrewPermission.Wake))
                             {
                                 <button class="btn btn-sm" disabled="@(waking || bot.Busy is not null || bot.Paused || elsewhere is not null)" title="@elsewhere" @onclick="() => { _wakeFor = bot.Name; _messageFor = null; _wakeMessage = string.Empty; }">Wake…</button>
                             }
-                            <button class="btn btn-sm" @onclick="() => { _messageFor = bot.Name; _wakeFor = null; _message = string.Empty; }">Message…</button>
+                            @if (Svc.Can(CrewPermission.Wake))
+                            {
+                                <button class="btn btn-sm" @onclick="() => { _messageFor = bot.Name; _wakeFor = null; _message = string.Empty; }">Message…</button>
+                            }
                             <button class="btn btn-sm" @onclick="() => OpenLogAsync(bot)">Log &amp; notes</button>
-                            <button class="btn btn-sm" disabled="@_busy" @onclick="() => SetPausedAsync(bot, !bot.Paused)">@(bot.Paused ? "Resume" : "Pause")</button>
-                            <button class="btn btn-sm btn-danger" disabled="@(waking || bot.Busy is not null)" @onclick="() => _removing = bot.Name">Remove…</button>
+                            @if (Svc.Can(CrewPermission.Manage))
+                            {
+                                <button class="btn btn-sm" disabled="@_busy" @onclick="() => SetPausedAsync(bot, !bot.Paused)">@(bot.Paused ? "Resume" : "Pause")</button>
+                                <button class="btn btn-sm btn-danger" disabled="@(waking || bot.Busy is not null)" @onclick="() => _removing = bot.Name">Remove…</button>
+                            }
                         </div>
                     </div>
                 </div>
@@ -275,7 +324,7 @@ else if (_bots is not null)
     }
 }
 
-@if (_machines.Any(m => m.Bots is not null || m.Error is not null))
+@if (Svc.Gate is null && _machines.Any(m => m.Bots is not null || m.Error is not null))
 {
     <h2 class="section-title">On other machines</h2>
     <p class="form-hint">Each <code>fuseraft bot serve</code> daemon you can use, as added on the <a href="daemons">Daemons</a> page.</p>
@@ -409,7 +458,7 @@ else if (_bots is not null)
             <h3>Notes</h3>
             @if (string.IsNullOrWhiteSpace(log.Bot.Notes)) { <p class="muted">No notes yet. The bot writes them at the end of each wake.</p> }
             else { <div class="bot-notes"><Markdown Text="@log.Bot.Notes" /></div> }
-            @if (_audit is { } audit) { @AuditView(audit, fuseraft.Web.Services.AuditWitness.Local(_workspace, log.Bot.Name)) }
+            @if (_audit is { } audit) { @AuditView(audit, WitnessKey(log.Bot.Name)) }
             <h3>Wakes</h3>
             @if (log.Runs.Count == 0) { <p class="muted">It hasn't been woken yet.</p> }
             @foreach (var run in log.Runs.AsEnumerable().Reverse())
@@ -530,10 +579,53 @@ else if (_bots is not null)
     private PeriodicTimer? _timer;
     private bool    _disposed;
 
-    protected override async Task OnInitializedAsync()
+    [SupplyParameterFromQuery(Name = "crew")]
+    public string? CrewId { get; set; }
+
+    private IReadOnlyList<CrewView> _myCrews = [];
+    private CrewView? _crewView;
+    private BotService? _crewBots;
+
+    /// <summary>The bots shown: a shared crew's, checked by the person's role, or their own project's.</summary>
+    private BotService Svc => _crewBots ?? BotService;
+
+    private string WitnessKey(string bot) =>
+        _crewView is { } v ? fuseraft.Web.Services.AuditWitness.Crew(v.Crew.Id, bot) : fuseraft.Web.Services.AuditWitness.Local(_workspace, bot);
+
+    private bool _started;
+
+    private void OnWhoseChanged(ChangeEventArgs e) =>
+        Nav.NavigateTo(e.Value?.ToString() is { Length: > 0 } id ? $"/bots?crew={Uri.EscapeDataString(id)}" : "/bots");
+
+    protected override async Task OnParametersSetAsync()
     {
-        _workspace = WorkspaceService.Current;
+        _myCrews  = [.. CrewSvc.Visible().Where(v => v.IsMember)];
+        _crewView = null;
+        _crewBots = null;
+        _bots     = null;
+        _inbox    = [];
+        _crew     = null;
+        _error    = null;
+        if (CrewId is { Length: > 0 })
+        {
+            try
+            {
+                _crewView  = CrewSvc.Find(CrewId) is { IsMember: true } v ? v : throw new UnauthorizedAccessException("You're not a member of that crew.");
+                _crewBots  = await CrewSvc.BotsAsync(CrewId);
+                _workspace = _crewView.Crew.Project;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _crewView = null;
+                _crewBots = null;
+                _error    = ex.Message;
+                return;
+            }
+        }
+        else _workspace = WorkspaceService.Current;
         if (!string.IsNullOrWhiteSpace(_workspace)) await LoadAsync();
+        if (_started) return;
+        _started = true;
         await LoadMachinesAsync();
         if (RendererInfo.IsInteractive) _ = PollAsync();
     }
@@ -564,10 +656,10 @@ else if (_bots is not null)
         if (!quiet) { _loading = true; _error = null; }
         try
         {
-            WorkspaceService.Set(_workspace);
-            var bots  = BotService.ListAsync(_workspace);
-            var inbox = BotService.InboxAsync(_workspace);
-            var crew  = BotService.CrewAsync(_workspace);
+            if (_crewView is null) WorkspaceService.Set(_workspace);
+            var bots  = Svc.ListAsync(_workspace);
+            var inbox = Svc.InboxAsync(_workspace);
+            var crew  = Svc.CrewAsync(_workspace);
             _bots  = await bots;
             _inbox = await inbox;
             try { _crew = await crew; }
@@ -617,9 +709,9 @@ else if (_bots is not null)
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException) { _machines = []; }
     }
 
-    private Task TakeCrewAsync() => Act(() => BotService.TakeCrewAsync(_workspace));
+    private Task TakeCrewAsync() => Act(() => Svc.TakeCrewAsync(_workspace));
 
-    private Task ReleaseCrewAsync() => Act(() => BotService.ReleaseCrewAsync(_workspace));
+    private Task ReleaseCrewAsync() => Act(() => Svc.ReleaseCrewAsync(_workspace));
 
     private async Task ResolveRemoteAsync(fuseraft.Web.Services.Daemons.DaemonConnection d, WireBotInboxItem item, string action, bool always)
     {
@@ -647,7 +739,7 @@ else if (_bots is not null)
     private Task ApproveAsync(WireBotInboxItem item, bool always) =>
         Act(async () =>
         {
-            var done = await BotService.ApproveAsync(_workspace, item.Bot, item.Id, always, Current.User.UserName);
+            var done = await Svc.ApproveAsync(_workspace, item.Bot, item.Id, always, Current.User.UserName);
             if (always)
                 _notice = done.RuleAddedTo is { } file
                     ? $"Added \"{item.SuggestedRule}\" to {Path.GetFileName(file)}. Commit it, so the rule is reviewed with the code. {item.Bot} stays enabled."
@@ -739,24 +831,24 @@ else if (_bots is not null)
     </div>;
 
     private Task DenyAsync(WireBotInboxItem item) =>
-        Act(async () => { await BotService.DenyAsync(_workspace, item.Bot, item.Id, _reply, Current.User.UserName); _replying = null; });
+        Act(async () => { await Svc.DenyAsync(_workspace, item.Bot, item.Id, _reply, Current.User.UserName); _replying = null; });
 
     private Task AnswerAsync(WireBotInboxItem item) =>
-        Act(async () => { await BotService.AnswerAsync(_workspace, item.Bot, item.Id, _reply, Current.User.UserName); _replying = null; });
+        Act(async () => { await Svc.AnswerAsync(_workspace, item.Bot, item.Id, _reply, Current.User.UserName); _replying = null; });
 
     private Task SendAsync(WireBot bot) =>
-        Act(async () => { await BotService.SendAsync(_workspace, bot.Name, _message); _messageFor = null; });
+        Act(async () => { await Svc.SendAsync(_workspace, bot.Name, _message); _messageFor = null; });
 
     private string? _enableFor;
 
     private Task EnableAsync(WireBot bot) =>
-        Act(async () => { _enableFor = null; await BotService.EnableAsync(_workspace, bot.Name); });
+        Act(async () => { _enableFor = null; await Svc.EnableAsync(_workspace, bot.Name); });
 
     private Task SetPausedAsync(WireBot bot, bool paused) =>
-        Act(() => BotService.SetPausedAsync(_workspace, bot.Name, paused));
+        Act(() => Svc.SetPausedAsync(_workspace, bot.Name, paused));
 
     private Task RemoveAsync() =>
-        Act(async () => { var name = _removing!; _removing = null; await BotService.RemoveAsync(_workspace, name); });
+        Act(async () => { var name = _removing!; _removing = null; await Svc.RemoveAsync(_workspace, name); });
 
     private static bool IsWaking(WireBot bot) => bot.Busy is { } b && !b.StartsWith("a chat", StringComparison.Ordinal);
 
@@ -769,11 +861,11 @@ else if (_bots is not null)
         _waking.Add(bot.Name);
         try
         {
-            var run = await BotService.WakeAsync(workspace, bot.Name, message);
+            var run = await Svc.WakeAsync(workspace, bot.Name, message);
             _finished.RemoveAll(f => f.Bot == bot.Name);
             _finished.Insert(0, (bot.Name, run));
         }
-        catch (FuseraftCliException ex)
+        catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException)
         {
             _error = $"{bot.Name}: {ex.Message}";
         }
@@ -811,20 +903,21 @@ else if (_bots is not null)
         _error = null;
         try
         {
-            var show = BotService.ShowAsync(_workspace, bot.Name);
-            var runs = BotService.LogAsync(_workspace, bot.Name);
+            var show = Svc.ShowAsync(_workspace, bot.Name);
+            var runs = Svc.LogAsync(_workspace, bot.Name);
             _log   = (await show, await runs);
             _audit = null;
-            var key = fuseraft.Web.Services.AuditWitness.Local(_workspace, bot.Name);
+            var key = WitnessKey(bot.Name);
             try
             {
-                _audit = await BotService.AuditAsync(_workspace, bot.Name, Witness.Head(key));
+                _audit = await Svc.AuditAsync(_workspace, bot.Name, Witness.Head(key));
                 Witness.Saw(key, _audit.Check);
             }
             catch (FuseraftCliException) { /* a CLI before 1.41.0 has no audit log */ }
         }
-        catch (FuseraftCliException ex)
+        catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException)
         {
+            // A member removed from a crew while the page was open is told so, rather than losing the page.
             _error = ex.Message;
         }
     }
@@ -854,10 +947,10 @@ else if (_bots is not null)
         _busy = true;
         try
         {
-            await BotService.CreateAsync(_workspace, nb);
+            await Svc.CreateAsync(_workspace, nb);
             _new = null;
         }
-        catch (FuseraftCliException ex)
+        catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException)
         {
             _newError = ex.Message;
         }

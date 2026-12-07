@@ -1,0 +1,291 @@
+@page "/crews"
+@using fuseraft.Web.Services.Crews
+@inject CrewService CrewSvc
+@inject CurrentUser Current
+@inject UserStore Users
+@inject ModelProfileService MyProfiles
+
+<PageTitle>Crews — Fuseraft</PageTitle>
+
+<div class="page-header">
+    <h1>Crews</h1>
+    @if (Current.User.IsAdmin)
+    {
+        <button class="btn btn-primary" @onclick="() => { _creating = true; _newName = _newProject = string.Empty; }">+ New Crew</button>
+    }
+</div>
+
+<p class="muted bots-intro">
+    A shared crew is a project whose bots this server runs for several people. It has its own fuseraft home and its own
+    model key, so nobody's sign-ins or keys reach anyone else's work, and each member's role decides what they may do.
+    <a href="https://fuseraft.ai/fuseraft-web/guides/crews/" target="_blank" rel="noopener">How shared crews work</a>
+</p>
+
+@if (_error is not null) { <div class="error-banner">@_error <button class="btn-icon" @onclick="() => _error = null">✕</button></div> }
+
+@if (_creating)
+{
+    <div class="card"><div class="card-body">
+        <h2 class="section-title">New crew</h2>
+        <div class="form-group">
+            <label class="form-label">Name</label>
+            <input class="input" @bind="_newName" placeholder="platform" />
+        </div>
+        <div class="form-group">
+            <label class="form-label">Project</label>
+            <div class="input-with-btn">
+                <input class="input" @bind="_newProject" placeholder="/srv/repos/platform" />
+                <button class="btn btn-sm" @onclick="() => _picker = !_picker">Browse…</button>
+            </div>
+            @if (_picker) { <DirPicker InitialPath="@_newProject" OnSelect="p => { _newProject = p; _picker = false; }" OnClose="() => _picker = false" /> }
+            <p class="form-hint">A checkout on this server, with its bots in <code>.fuseraft/bots/</code>. Its bots run here, as the crew, not as you.</p>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn" @onclick="() => _creating = false">Cancel</button>
+            <button class="btn btn-primary" @onclick="Create">Create</button>
+        </div>
+    </div></div>
+}
+
+@if (_crews.Count == 0 && !_creating)
+{
+    <div class="empty-state">
+        <div class="empty-icon"><Icon Name="crews" /></div>
+        <p>You're not in a crew yet.</p>
+        <p class="muted">@(Current.User.IsAdmin ? "Use \"+ New Crew\" to make one for a project." : "An admin or a crew's owner adds people.")</p>
+    </div>
+}
+
+@foreach (var view in _crews)
+{
+    var crew = view.Crew;
+    var manage = CrewSvc.CanManage(crew.Id);
+    var tick = CrewSvc.LastTick(crew.Id);
+    var model = _models.GetValueOrDefault(crew.Id);
+    <div class="card crew-card">
+        <div class="card-body">
+            <div class="bot-head">
+                <Icon Name="crews" />
+                <strong class="bot-name">@crew.Name</strong>
+                @if (view.Role is { } myRole) { <span class="status-badge @(myRole == CrewRole.Owner ? "badge-ok" : "badge-muted")">@myRole.ToString().ToLowerInvariant()</span> }
+                else { <span class="status-badge badge-muted" title="You manage it as an admin; only members act on its bots.">admin</span> }
+            </div>
+            <p class="muted small mono">@crew.Project</p>
+            <dl class="bot-facts">
+                <dt>Model</dt>
+                <dd>
+                    @if (model is null) { <span class="text-warn">none yet: its bots don't wake until an owner sets one</span> }
+                    else { <span>@model.ModelId</span> <span class="muted small">@(string.IsNullOrEmpty(model.Endpoint) ? model.Provider : model.Endpoint)</span> }
+                </dd>
+                <dt>Triggers</dt>
+                <dd>
+                    @if (tick is null) { <span class="muted">not checked yet</span> }
+                    else if (tick.Error is { } err) { <span class="text-warn">@err</span> <span class="muted small">@tick.At.ToLocalTime().ToString("HH:mm")</span> }
+                    else { <span>checked @tick.At.ToLocalTime().ToString("HH:mm")</span> }
+                </dd>
+            </dl>
+
+            <h3>Members</h3>
+            <table class="data-table">
+                <tbody>
+                    @foreach (var (user, role) in CrewSvc.Members(crew.Id))
+                    {
+                        <tr>
+                            <td><strong>@user.UserName</strong> @if (user.Disabled) { <span class="owner-pill">disabled</span> }</td>
+                            <td>
+                                @if (manage)
+                                {
+                                    <select class="input input-sm" value="@role" @onchange="e => SetRole(crew.Id, user.UserName, e.Value?.ToString())">
+                                        @foreach (var r in Enum.GetValues<CrewRole>()) { <option value="@r">@r.ToString().ToLowerInvariant()</option> }
+                                    </select>
+                                }
+                                else { @role.ToString().ToLowerInvariant() }
+                            </td>
+                            <td>
+                                @if (manage) { <button class="btn btn-sm btn-danger" @onclick="() => Remove(crew.Id, user.Id)">Remove</button> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (manage)
+            {
+                <div class="input-with-btn bot-inline">
+                    <input class="input" list="crew-users" @bind="_addName" placeholder="User name" />
+                    <select class="input input-sm" @bind="_addRole">
+                        @foreach (var r in Enum.GetValues<CrewRole>()) { <option value="@r">@r.ToString().ToLowerInvariant()</option> }
+                    </select>
+                    <button class="btn btn-sm" @onclick="() => Add(crew.Id)">Add</button>
+                </div>
+                <p class="form-hint">Viewers see the bots and their logs. Operators also answer the inbox, wake the bots and message them.
+                   Owners also approve "always", enable, pause, create and remove bots, and manage members and the model.
+                   An ask rule's <code>approvers</code> narrow who answers it further.</p>
+
+                @if (_modelFor == crew.Id)
+                {
+                    <h3>Model</h3>
+                    @if (_mine.Count > 0)
+                    {
+                        <div class="form-group">
+                            <label class="form-label">Start from one of your profiles <span class="form-optional">(its key is copied to the crew)</span></label>
+                            <select class="input" @onchange="e => FromMine(e.Value?.ToString())">
+                                <option value="">—</option>
+                                @foreach (var p in _mine) { <option value="@p.Id">@p.Name (@p.ModelId)</option> }
+                            </select>
+                        </div>
+                    }
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label class="form-label">Provider</label>
+                            <select class="input" @bind="_provider">
+                                <option value="">— detect —</option>
+                                @foreach (var p in Providers) { <option value="@p">@p</option> }
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Model ID</label>
+                            <input class="input" @bind="_modelId" placeholder="claude-sonnet-5-5" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">API endpoint <span class="form-optional">(blank for the provider's own)</span></label>
+                        <input class="input" @bind="_endpoint" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">API key</label>
+                        <input class="input" type="password" autocomplete="off" @bind="_apiKey" placeholder="@(model is null ? "" : "Blank keeps the saved key")" />
+                        <p class="form-hint">The crew's own key, for its bots only. Use one issued to the crew, not to a person.</p>
+                    </div>
+                    <div class="dialog-footer">
+                        <button class="btn" @onclick="() => _modelFor = null">Cancel</button>
+                        <button class="btn btn-primary" disabled="@_busy" @onclick="() => SaveModel(crew.Id)">Save</button>
+                    </div>
+                }
+            }
+            <div class="bot-actions">
+                @if (view.IsMember) { <a class="btn btn-sm btn-primary" href="/bots?crew=@crew.Id">Open bots</a> }
+                @if (manage && _modelFor != crew.Id) { <button class="btn btn-sm" @onclick="() => EditModel(crew.Id, model)">@(model is null ? "Set model…" : "Change model…")</button> }
+                @if (Current.User.IsAdmin) { <button class="btn btn-sm btn-danger" @onclick="() => _deleting = crew">Remove crew…</button> }
+            </div>
+        </div>
+    </div>
+}
+
+@* Only an admin may see every account's name; an owner types the name of the person they're adding. *@
+@if (Current.User.IsAdmin)
+{
+    <datalist id="crew-users">
+        @foreach (var u in Users.All.Where(u => !u.Disabled)) { <option value="@u.UserName" /> }
+    </datalist>
+}
+
+@if (_deleting is { } doomed)
+{
+    <div class="dialog-backdrop" @onclick="() => _deleting = null">
+        <div class="dialog" @onclick:stopPropagation>
+            <div class="dialog-header"><h2>Remove @doomed.Name?</h2><button class="btn-icon" @onclick="() => _deleting = null">✕</button></div>
+            <p>Its members lose access and its triggers stop here. The project, its bot files, and the crew's notes and audit logs on this server are kept.</p>
+            <div class="dialog-footer">
+                <button class="btn" @onclick="() => _deleting = null">Cancel</button>
+                <button class="btn btn-danger" @onclick="Delete">Remove</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly string[] Providers = ["anthropic", "openai", "xai", "google", "mistral", "ollama", "other"];
+
+    private List<CrewView> _crews = [];
+    private readonly Dictionary<string, ModelProfile?> _models = [];
+    private List<ModelProfile> _mine = [];
+    private string? _error;
+    private bool    _busy;
+    private bool    _creating, _picker;
+    private string  _newName = string.Empty, _newProject = string.Empty;
+    private string  _addName = string.Empty;
+    private CrewRole _addRole = CrewRole.Operator;
+    private Crew?   _deleting;
+    private string? _modelFor;
+    private string? _modelProfileId, _copiedFrom;
+    private string  _provider = string.Empty, _modelId = string.Empty, _endpoint = string.Empty, _apiKey = string.Empty;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _crews = [.. CrewSvc.Visible()];
+        _models.Clear();
+        foreach (var v in _crews) _models[v.Crew.Id] = await CrewSvc.ModelAsync(v.Crew.Id);
+    }
+
+    private async Task Try(Action action)
+    {
+        _error = null;
+        try { action(); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException or KeyNotFoundException)
+        {
+            _error = ex.Message;
+        }
+        await LoadAsync();
+    }
+
+    private Task Create() => Try(() => { CrewSvc.Create(_newName, _newProject); _creating = false; });
+
+    private Task Delete() => Try(() => { var id = _deleting!.Id; _deleting = null; CrewSvc.Delete(id); });
+
+    private Task Add(string crewId) => Try(() => { CrewSvc.SetMember(crewId, _addName, _addRole); _addName = string.Empty; });
+
+    private Task SetRole(string crewId, string userName, string? role) =>
+        Try(() => CrewSvc.SetMember(crewId, userName, Enum.Parse<CrewRole>(role ?? nameof(CrewRole.Viewer))));
+
+    private Task Remove(string crewId, string userId) => Try(() => CrewSvc.RemoveMember(crewId, userId));
+
+    private async Task EditModel(string crewId, ModelProfile? current)
+    {
+        _modelFor       = crewId;
+        _modelProfileId = current?.Id;
+        _copiedFrom     = null;
+        _provider       = current?.Provider ?? string.Empty;
+        _modelId        = current?.ModelId ?? string.Empty;
+        _endpoint       = current?.Endpoint ?? string.Empty;
+        _apiKey         = string.Empty;
+        _mine           = [.. await MyProfiles.ListAsync()];
+    }
+
+    private void FromMine(string? id)
+    {
+        if (_mine.FirstOrDefault(p => p.Id == id) is not { } p) return;
+        _copiedFrom = p.Id;
+        _provider   = p.Provider;
+        _modelId    = p.ModelId;
+        _endpoint   = p.Endpoint;
+        _apiKey     = string.Empty;
+    }
+
+    private async Task SaveModel(string crewId)
+    {
+        _busy  = true;
+        _error = null;
+        try
+        {
+            var key = string.IsNullOrWhiteSpace(_apiKey) ? null : _apiKey.Trim();
+            // Copied once, deliberately: later changes to the person's own profile don't reach the crew.
+            if (key is null && _copiedFrom is not null) key = await MyProfiles.GetKeyAsync(_copiedFrom);
+            var profile = new ModelProfile
+            {
+                Id = _modelProfileId ?? Guid.NewGuid().ToString("N")[..12], Name = "crew",
+                Provider = _provider, ModelId = _modelId.Trim(), Endpoint = _endpoint.Trim(),
+            };
+            await CrewSvc.SetModelAsync(crewId, profile, key);
+            _modelFor = null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException
+                                       or KeyNotFoundException or fuseraft.Web.Services.Cli.FuseraftCliException)
+        {
+            _error = ex.Message;
+        }
+        finally { _busy = false; }
+        await LoadAsync();
+    }
+}
