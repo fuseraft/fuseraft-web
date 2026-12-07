@@ -3,7 +3,7 @@ title: What to back up
 description: The data directory, the key-encryption certificate, fuseraft homes and API keys.
 ---
 
-- **The data directory** (`~/.fuseraft-web`, or `Fuseraft:DataDirectory`): `users.json`, the data-protection `keys/`, `daemons.json`, and later accounts' fuseraft homes and default workspaces. Losing `keys/` signs everyone out and makes the daemon tokens in `daemons.json` unreadable (re-add those daemons); losing `users.json` loses the accounts. The tokens in `daemons.json` are encrypted with `keys/`, and by default `keys/` itself is stored unencrypted (except on Windows, where DPAPI encrypts it), so keep the directory private to the service user, as fuseraft-web does (mode 700).
+- **The data directory** (`~/.fuseraft-web`, or `Fuseraft:DataDirectory`): `users.json`, the data-protection `keys/`, `daemons.json`, the [shared crews](/fuseraft-web/guides/crews/) (`crews.json` and `crews/`, with each crew's notes, audit logs and changes; its model key is in the keychain), and later accounts' fuseraft homes and default workspaces. Losing `keys/` signs everyone out and makes the daemon tokens in `daemons.json` unreadable (re-add those daemons); losing `users.json` loses the accounts; losing `crews.json` loses who is in which crew. The tokens in `daemons.json` are encrypted with `keys/`, and by default `keys/` itself is stored unencrypted (except on Windows, where DPAPI encrypts it), so keep the directory private to the service user, as fuseraft-web does (mode 700).
 - **To encrypt `keys/` too,** give fuseraft-web a certificate kept somewhere else, such as a systemd credential or a mounted secret, so a copy of the data directory alone can't forge sign-ins or decrypt daemon tokens:
 
   ```bash

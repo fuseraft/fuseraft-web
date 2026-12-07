@@ -3,6 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace fuseraft.Web.Services.Crews;
 
+/// <summary>One change to a crew: its members, model, bots or the crew itself.</summary>
+public sealed record CrewChange(DateTimeOffset At, string By, string Change);
+
 /// <summary>
 /// The shared crews, in <c>&lt;data&gt;/crews.json</c> (mode 600), each with its own folder beside it: its fuseraft home
 /// and its model profile. Reread when the file changes, so a member removed is refused at their next action.
@@ -43,8 +46,12 @@ public sealed partial class CrewStore(string dataDirectory, ILogger<CrewStore>? 
         name = name.Trim();
         if (!NamePattern().IsMatch(name))
             throw new ArgumentException("A crew's name is 1 to 40 letters, digits, spaces, - or _.");
-        var full = Path.GetFullPath(project.Trim());
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(project.Trim()));
         if (!Directory.Exists(full)) throw new ArgumentException($"'{full}' isn't a directory on this server.");
+        // Its bots may write anywhere in it, so it mustn't hold this server's data: every account's home, keys and crews.
+        var data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
+        if (IsUnder(full, data) || IsUnder(data, full) || Path.GetPathRoot(full) == full)
+            throw new ArgumentException($"'{full}' can't be a crew's project: it holds, or is in, this server's data directory, or it's a whole drive.");
         Crew created;
         lock (_lock)
         {
@@ -104,6 +111,49 @@ public sealed partial class CrewStore(string dataDirectory, ILogger<CrewStore>? 
             Save(crews);
         }
         Changed?.Invoke();
+    }
+
+    /// <summary>Notes a change to a crew in its <c>changes.jsonl</c>: who made it, what it was, and when.</summary>
+    public void Record(string crewId, string by, string change)
+    {
+        var entry = new CrewChange(DateTimeOffset.UtcNow, by, change);
+        lock (_lock)
+        {
+            Directory.CreateDirectory(Folder(crewId));
+            var path  = ChangesPath(crewId);
+            var isNew = !File.Exists(path);
+            File.AppendAllText(path, JsonSerializer.Serialize(entry, Line) + "\n");
+            if (isNew && !OperatingSystem.IsWindows())
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        logger?.LogInformation("Crew {Crew}: {By} {Change}", crewId, by, change);
+    }
+
+    /// <summary>The last <paramref name="count"/> changes to a crew, newest first.</summary>
+    public IReadOnlyList<CrewChange> Changes(string crewId, int count = 20)
+    {
+        var path = ChangesPath(crewId);
+        lock (_lock)
+        {
+            if (!File.Exists(path)) return [];
+            var changes = new List<CrewChange>();
+            foreach (var line in File.ReadLines(path).Reverse().Take(count))
+            {
+                try { if (JsonSerializer.Deserialize<CrewChange>(line, Line) is { } c) changes.Add(c); }
+                catch (JsonException) { /* a line cut short by a crash */ }
+            }
+            return changes;
+        }
+    }
+
+    private string ChangesPath(string crewId) => Path.Combine(Folder(crewId), "changes.jsonl");
+
+    private static readonly JsonSerializerOptions Line = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private static bool IsUnder(string path, string dir)
+    {
+        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        return path.Equals(dir, comparison) || path.StartsWith(dir + Path.DirectorySeparatorChar, comparison);
     }
 
     private static void KeepAnOwner(Crew crew)

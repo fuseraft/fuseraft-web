@@ -614,7 +614,7 @@ else if (_bots is not null)
                 _crewBots  = await CrewSvc.BotsAsync(CrewId);
                 _workspace = _crewView.Crew.Project;
             }
-            catch (UnauthorizedAccessException ex)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or FuseraftCliException)
             {
                 _crewView = null;
                 _crewBots = null;

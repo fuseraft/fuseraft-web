@@ -54,9 +54,21 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
     /// <summary>Variables every command this CLI runs gets, such as a crew's model key.</summary>
     public IReadOnlyDictionary<string, string>? ExtraEnvironment { get; private init; }
 
-    /// <summary>This CLI, with <paramref name="environment"/> added to every command it runs.</summary>
-    public virtual FuseraftCli WithEnvironment(IReadOnlyDictionary<string, string> environment) =>
-        new(options, web, mcp, sandbox) { Home = Home, SandboxedUser = SandboxedUser, ExtraEnvironment = environment };
+    /// <summary>
+    /// Whether commands see none of the server's own environment, only a few harmless variables, their home as HOME and
+    /// what they're given, and no MCP tokens. A sandboxed command always does; a crew's always does too.
+    /// </summary>
+    public bool Isolated { get; private init; }
+
+    /// <summary>
+    /// This CLI, with <paramref name="environment"/> added to every command it runs; with <paramref name="isolated"/>,
+    /// nothing of the server's own environment (see <see cref="Isolated"/>).
+    /// </summary>
+    public virtual FuseraftCli WithEnvironment(IReadOnlyDictionary<string, string> environment, bool isolated = false) =>
+        new(options, web, mcp, sandbox)
+        {
+            Home = Home, SandboxedUser = SandboxedUser, ExtraEnvironment = environment, Isolated = Isolated || isolated,
+        };
 
     /// <summary>This CLI for <paramref name="user"/>: their fuseraft home, and their sandbox when they have one.</summary>
     public virtual FuseraftCli ForUser(WebUser user) =>
@@ -151,9 +163,14 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
     }
 
     /// <summary>Like <see cref="RunAsync(string[])"/>, in <paramref name="workingDirectory"/>; returns the lines it printed to stderr.</summary>
-    public virtual async Task<IReadOnlyList<string>> RunInAsync(string workingDirectory, params string[] args)
+    public Task<IReadOnlyList<string>> RunInAsync(string workingDirectory, params string[] args) =>
+        RunInAsync(workingDirectory, CancellationToken.None, args);
+
+    /// <summary>Like <see cref="RunInAsync(string, string[])"/>; cancelling kills the command and everything it started.</summary>
+    public virtual async Task<IReadOnlyList<string>> RunInAsync(string workingDirectory, CancellationToken cancellationToken,
+        params string[] args)
     {
-        var (exit, stdout, stderr) = await ExecAsync(args, workingDirectory);
+        var (exit, stdout, stderr) = await ExecAsync(args, workingDirectory, cancellationToken: cancellationToken);
         if (exit != 0)
             throw new FuseraftCliException(Unwrapped(stdout) ?? Unwrapped(stderr) ?? $"fuseraft {args.FirstOrDefault()} exited with code {exit}.");
         return [.. stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
@@ -182,6 +199,8 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
                 var wrapped = sandbox!.Wrap(Binary, args, workingDirectory, user, env);
                 return Counted(await _relays.StartAsync(wrapped.Command, wrapped.Args, null, wrapped.Environment, tag, onlyEnvironment: true), slot);
             }
+            if (Isolated)
+                return Counted(await _relays.StartAsync(Binary, args, workingDirectory, IsolatedEnvironment(env), tag, onlyEnvironment: true), slot);
             return Counted(await _relays.StartAsync(Binary, args, workingDirectory, env, tag), slot);
         }
         catch
@@ -311,7 +330,27 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
 
     /// <summary>The MCP servers added on the MCP servers page, for every fuseraft this server starts; a sandbox gets no tokens.</summary>
     private IReadOnlyDictionary<string, string> McpEnvironment() =>
-        mcp?.Environment(withTokens: SandboxedUser is null) ?? new Dictionary<string, string>();
+        mcp?.Environment(withTokens: SandboxedUser is null && !Isolated) ?? new Dictionary<string, string>();
+
+    // What an isolated command may keep of the server's environment: enough to find programs and run .NET, nothing that
+    // could hold a secret or reach the server account's keychain, git credentials or SSH agent.
+    private static readonly string[] Harmless =
+    [
+        "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "TEMP", "TMP", "DOTNET_ROOT",
+        "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "ProgramData", "ProgramFiles", "ProgramFiles(x86)",
+        "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+    ];
+
+    /// <summary>The whole environment of an isolated command: <see cref="Harmless"/>, HOME, and <paramref name="env"/>.</summary>
+    private Dictionary<string, string> IsolatedEnvironment(IReadOnlyDictionary<string, string> env)
+    {
+        var all = new Dictionary<string, string>();
+        foreach (var name in Harmless)
+            if (System.Environment.GetEnvironmentVariable(name) is { Length: > 0 } value) all[name] = value;
+        if (Home is not null) all["HOME"] = Home;
+        foreach (var (k, v) in env) all[k] = v;
+        return all;
+    }
 
     private ProcessStartInfo StartInfo(IEnumerable<string> args, string? workingDirectory,
         IReadOnlyDictionary<string, string>? environment = null, IEnumerable<string>? extraBinds = null)
@@ -328,13 +367,19 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
         var env = CommandEnvironment(environment);
         if (SandboxedUser is { } user)
             sandbox!.Apply(psi, user, env, extraBinds);
+        else if (Isolated)
+        {
+            psi.Environment.Clear();
+            foreach (var (k, v) in IsolatedEnvironment(env)) psi.Environment[k] = v;
+        }
         else
             foreach (var (k, v) in env) psi.Environment[k] = v;
         return psi;
     }
 
     private async Task<(int Exit, string Stdout, string Stderr)> ExecAsync(string[] args, string? workingDirectory = null,
-        IReadOnlyDictionary<string, string>? environment = null, IEnumerable<string>? extraBinds = null)
+        IReadOnlyDictionary<string, string>? environment = null, IEnumerable<string>? extraBinds = null,
+        CancellationToken cancellationToken = default)
     {
         var psi = StartInfo(args, workingDirectory, environment, extraBinds);
         psi.RedirectStandardInput = false;
@@ -349,9 +394,17 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
         }
         using (proc)
         {
-            var stdout = proc.StandardOutput.ReadToEndAsync();
-            var stderr = proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+            var stdout = proc.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            var stderr = proc.StandardError.ReadToEndAsync(CancellationToken.None);
+            try
+            {
+                await proc.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { /* already gone */ }
+                throw;
+            }
             return (proc.ExitCode, await stdout, await stderr);
         }
     }

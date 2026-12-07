@@ -118,8 +118,11 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access, CrewGate
     public Task SetPausedAsync(string workspace, string bot, bool paused) =>
         cli.ItemInAsync<WireBot>(Dir(workspace, CrewPermission.Manage), ["bot", paused ? "pause" : "resume", bot, .. By, "--json"]);
 
-    public Task RemoveAsync(string workspace, string bot) =>
-        cli.RunInAsync(Dir(workspace, CrewPermission.Manage), "bot", "rm", bot, "--yes");
+    public async Task RemoveAsync(string workspace, string bot)
+    {
+        await cli.RunInAsync(Dir(workspace, CrewPermission.Manage), "bot", "rm", bot, "--yes");
+        gate?.Record($"removed bot {bot}");
+    }
 
     private async Task<WireBotInboxItem> Resolve(string workspace, string bot, string id, string by, string[] args, bool always = false)
     {

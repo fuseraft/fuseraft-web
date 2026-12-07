@@ -42,13 +42,19 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
     public Crew Create(string name, string project)
     {
         RequireAdmin();
-        return Store.Create(name, project, Me.Id);
+        var crew = Store.Create(name, project, Me.Id);
+        Store.Record(crew.Id, Me.UserName, $"created the crew for {crew.Project}");
+        return crew;
     }
 
-    public void Delete(string crewId)
+    /// <summary>Removes the crew and its model key; its folder, with its notes, audit logs and changes, is kept.</summary>
+    public async Task DeleteAsync(string crewId)
     {
         RequireAdmin();
+        if (Store.Find(crewId) is null) return;
+        Store.Record(crewId, Me.UserName, "removed the crew");
         Store.Delete(crewId);
+        await host.ForgetAsync(crewId);
     }
 
     /// <summary>Adds a member by user name, or changes their role.</summary>
@@ -57,14 +63,28 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
         RequireManager(crewId);
         var user = users.FindByName(userName.Trim()) ?? throw new ArgumentException($"There's no account named '{userName.Trim()}'.");
         if (user.Disabled) throw new ArgumentException($"{user.UserName}'s account is disabled.");
+        var before = Store.Find(crewId)?.RoleOf(user.Id);
+        if (before == role) return;
         Store.SetMember(crewId, user.Id, role);
+        Store.Record(crewId, Me.UserName, before is null
+            ? $"added {user.UserName} as {Name(role)}"
+            : $"made {user.UserName} {Name(role)} (was {Name(before.Value)})");
     }
 
     public void RemoveMember(string crewId, string userId)
     {
         RequireManager(crewId);
+        var name = users.Find(userId)?.UserName ?? userId;
         Store.RemoveMember(crewId, userId);
+        Store.Record(crewId, Me.UserName, $"removed {name}");
     }
+
+    /// <summary>The latest changes to a crew; only its members and admins see them.</summary>
+    public IReadOnlyList<CrewChange> Changes(string crewId) =>
+        Find(crewId) is null ? [] : Store.Changes(crewId);
+
+    /// <summary>Why this server won't run crews' bots, or null when it will.</summary>
+    public string? Refusal => host.Refusal;
 
     /// <summary>The members, with their accounts; an account deleted since is left out.</summary>
     public IReadOnlyList<(WebUser User, CrewRole Role)> Members(string crewId) =>
@@ -91,9 +111,19 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
              !string.Equals(saved.Provider.Trim(), profile.Provider.Trim(), StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Enter the API key again for a new endpoint or provider, so the saved key isn't sent somewhere it wasn't meant for.");
         await host.SetModelAsync(crew, profile with { Id = saved?.Id ?? profile.Id }, apiKey);
+        var where = string.IsNullOrWhiteSpace(profile.Endpoint) ? "" : $" at {profile.Endpoint.Trim()}";
+        Store.Record(crewId, Me.UserName,
+            $"set the model to {profile.ModelId.Trim()}{where}{(string.IsNullOrWhiteSpace(apiKey) ? "" : ", with a new key")}");
     }
 
     public CrewTick? LastTick(string crewId) => host.LastTick(crewId);
+
+    private static string Name(CrewRole role) => role switch
+    {
+        CrewRole.Owner    => "an owner",
+        CrewRole.Operator => "an operator",
+        _                 => "a viewer",
+    };
 
     private void RequireAdmin()
     {

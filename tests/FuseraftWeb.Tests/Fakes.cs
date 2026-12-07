@@ -46,9 +46,13 @@ internal sealed class FakeCli() : FuseraftCli(Options.Create(new FuseraftCliOpti
     /// <summary>Every environment a caller added with <see cref="WithEnvironment"/>.</summary>
     public List<IReadOnlyDictionary<string, string>> Added { get; } = [];
 
-    public override FuseraftCli WithEnvironment(IReadOnlyDictionary<string, string> environment)
+    /// <summary>Whether a caller asked for an isolated environment.</summary>
+    public bool AskedIsolated { get; private set; }
+
+    public override FuseraftCli WithEnvironment(IReadOnlyDictionary<string, string> environment, bool isolated = false)
     {
         Added.Add(environment);
+        AskedIsolated |= isolated;
         return this;
     }
 
@@ -75,11 +79,16 @@ internal sealed class FakeCli() : FuseraftCli(Options.Create(new FuseraftCliOpti
     /// <summary>What <see cref="RunInAsync"/> prints to stderr.</summary>
     public List<string> RunInStderr { get; } = [];
 
-    public override Task<IReadOnlyList<string>> RunInAsync(string workingDirectory, params string[] args)
+    /// <summary>When set, <see cref="RunInAsync"/> waits on it, as a long command would, until it's cancelled.</summary>
+    public TaskCompletionSource? Hang { get; set; }
+
+    public override async Task<IReadOnlyList<string>> RunInAsync(string workingDirectory, CancellationToken cancellationToken,
+        params string[] args)
     {
         RunsIn.Add((args, workingDirectory));
         OnRun?.Invoke(args);
-        return Task.FromResult<IReadOnlyList<string>>([.. RunInStderr]);
+        if (Hang is { } hang) await hang.Task.WaitAsync(cancellationToken);
+        return [.. RunInStderr];
     }
 
     public List<fuseraft.Web.Services.Relay.BridgeTag?> Tags { get; } = [];

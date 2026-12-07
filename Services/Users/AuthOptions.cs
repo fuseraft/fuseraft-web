@@ -52,6 +52,16 @@ public sealed class WebOptions
     public bool RunCrews { get; set; } = true;
 
     /// <summary>
+    /// Run shared crews' bots without the sandbox (<c>Fuseraft:Sandbox:Enabled</c> off). They then get none of the
+    /// server's environment, but run as the server's account and can read whatever it can, so a member who can wake or
+    /// message a bot can reach it. Off by default: crews run only in the sandbox.
+    /// </summary>
+    public bool UnsandboxedCrews { get; set; }
+
+    /// <summary>The longest one crew's <c>bot tick</c> may run, in minutes, before it's stopped.</summary>
+    public int CrewTickMinutes { get; set; } = 120;
+
+    /// <summary>
     /// A .pfx whose key encrypts the data-protection keys in <c>keys/</c> (which sign cookies and encrypt saved daemon
     /// tokens). Its password comes from <see cref="KeyCertificatePasswordVariable"/>. Keep it somewhere other than the
     /// data directory, such as a mounted secret, so a copy of that directory alone can't decrypt anything.
