@@ -24,7 +24,7 @@ public sealed class BotServiceTests
 
         var bot = Assert.Single(await _bots.ListAsync("/srv/bob/p"));
 
-        Assert.Equal("/srv/bob/p", _cli.Queries[0].Cwd);
+        Assert.Equal(Path.GetFullPath("/srv/bob/p"), _cli.Queries[0].Cwd);
         Assert.Equal("ciFailed", bot.Triggers[0].Event);
         Assert.Null(bot.Tools);
         Assert.True(bot.LastRun!.Failed);
@@ -51,7 +51,7 @@ public sealed class BotServiceTests
         });
 
         Assert.Equal("medic", bot.Name);
-        Assert.Equal("/srv/bob/p", _cli.Queries[0].Cwd);
+        Assert.Equal(Path.GetFullPath("/srv/bob/p"), _cli.Queries[0].Cwd);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class BotServiceTests
 
         var bot = await _bots.EnableAsync("/srv/bob/p", "medic");
 
-        Assert.Equal("/srv/bob/p", _cli.Queries[0].Cwd);
+        Assert.Equal(Path.GetFullPath("/srv/bob/p"), _cli.Queries[0].Cwd);
         Assert.False(bot.NeedsEnabling);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _bots.EnableAsync("/srv/alice/p", "medic"));
     }

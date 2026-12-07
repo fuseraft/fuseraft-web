@@ -47,8 +47,8 @@ public sealed class ReplServiceTests : IDisposable
         var key = await repl.StartBotChatAsync(bob, "/w", new WireBot { Name = "medic", SessionId = "s9" });
 
         Assert.Equal(["repl", "--vscode", "--no-banner", "--bot", "medic", "--model", "grok-4.7", "--resume", "s9"], _cli.Started[0].Args);
-        Assert.Equal("/w", _cli.Started[0].Cwd);
-        Assert.Equal("/w", _cli.Environments[0]!["FUSERAFT_BOT_ROOT"]);
+        Assert.Equal(Path.GetFullPath("/w"), _cli.Started[0].Cwd);
+        Assert.Equal(Path.GetFullPath("/w"), _cli.Environments[0]!["FUSERAFT_BOT_ROOT"]);
         Assert.Equal("medic", _cli.Tags[0]!.Extra["bot"]);
         Assert.Equal("medic", repl.GetSession(bob, key)!.Bot);
     }
