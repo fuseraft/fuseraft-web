@@ -11,9 +11,10 @@ for the bot file, triggers and approvals.
 
 :::note
 A bot only wakes once an account has enabled it, and its inbox, notes and runs are in that account's
-fuseraft home. If two accounts enable the same project's bot, each gets its own inbox and both may do
-the same work, so have one account own a project's bots. Read the bots
-[Security](/fuseraft-cli/bots/#security) section before giving a bot tools that change things.
+fuseraft home. When the project has a git remote, its bots run on one machine (or account) at a time,
+whoever runs [the crew](#where-the-crew-runs), so two accounts that both enable a bot don't both wake it
+for the same failure. Read the bots [Security](/fuseraft-cli/bots/#security) section before giving a bot
+tools that change things.
 :::
 
 The **Bots** page works on one project at a time. Pick it at the top, and the page lists the
@@ -37,6 +38,9 @@ The bot hears about each answer at its next wake.
 Each bot's card shows its goal, what wakes it, its tools, what it may do unattended, today's
 wakes and tokens against its budget, and how its last wake went.
 
+A **personal** bot is yours alone: its file is in your fuseraft home rather than the project, and it
+runs where you defined it. See [Personal bots](/fuseraft-cli/bots/#personal-bots).
+
 A bot you didn't create here, such as one that came with a pull, says **not enabled**, and one whose
 model, tools, approvals, triggers, workspace or budget changed since says **changed: enable again**.
 Nothing wakes either. **Enable…** shows what enabling allows, with a warning when the bot may run
@@ -57,6 +61,24 @@ any shell command or is woken by GitHub events, and enables it once you confirm.
 **+ New Bot** creates one: a name, what it's for, its goal, whether it gets full tools or only
 reads, what wakes it, and what it may do unattended.
 
+## Where the crew runs
+
+When the project has a git remote, one machine runs its shared bots at a time, and the line under
+**Crew** says which: this one, or another machine by name. On another, the shared bots don't wake
+here, but personal ones do. **Take over** runs the crew here instead, and **Hand off** lets the
+next machine take it at once. See [Crews across machines](/fuseraft-cli/bots/#crews-across-machines).
+
+## On other machines
+
+Bots running on other machines show up here too, under **On other machines**. On each machine, run
+`fuseraft bot serve` in the project, which runs the bots there and serves them to this page. Then
+add it on the [Daemons](/fuseraft-web/guides/daemons/) page at `ws://<host>:<port>/attach` (`wss://` with
+TLS), with its token. It's marked **bots** there, and takes no tasks.
+
+Each machine lists its bots, whether it runs the crew, and what its bots are waiting on you for.
+Approve, deny, answer and wake them here, as for this server's own bots. Who may use a machine is
+the daemon's **Users** setting, and a read-only token lets you look but not answer.
+
 ## Triggers
 
 The page doesn't check triggers. To have bots wake on their schedule and events, run
@@ -65,4 +87,4 @@ with that account's `FUSERAFT_HOME`, so the wakes land in the same inbox and log
 
 Everything on the page runs the fuseraft `bot` commands in the project, against your fuseraft
 home and in your sandbox if you have one. A project outside your workspaces is refused.
-Bots need fuseraft CLI 1.40.0.
+Bots need fuseraft CLI 1.40.0. Crews, personal bots and other machines need 1.41.0.

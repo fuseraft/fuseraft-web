@@ -50,6 +50,8 @@ public sealed class DaemonConnection(
     public bool SupportsReconnect { get; private set; } = true;
     /// <summary>This server's token for the daemon is read-only: it can watch, but the daemon refuses its tasks.</summary>
     public bool ReadOnly { get; private set; }
+    /// <summary>A <c>fuseraft bot serve</c> daemon: it runs bots, which the Bots page shows, and takes no tasks.</summary>
+    public bool BotsOnly { get; private set; }
     /// <summary>When the next reconnect attempt is due, while <see cref="State"/> is <see cref="DaemonState.Reconnecting"/>.</summary>
     public DateTimeOffset? NextAttempt { get; private set; }
 
@@ -138,6 +140,7 @@ public sealed class DaemonConnection(
                 NextAttempt = null;
                 SupportsReconnect = hello.TryGetProperty("clientId", out _);
                 ReadOnly          = hello.TryGetProperty("readOnly", out var r) && r.ValueKind == JsonValueKind.True;
+                BotsOnly          = hello.TryGetProperty("bots", out var b) && b.ValueKind == JsonValueKind.True;
                 Reconcile(hello);
             }
         }

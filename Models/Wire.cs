@@ -270,12 +270,38 @@ public sealed record WireBot
     /// <summary><c>enabled</c>, <c>notEnabled</c> or <c>changed</c> (its file changed since). Missing from an older CLI: enabled.</summary>
     public string               Enablement   { get; init; } = "enabled";
     public long                 TokensToday  { get; init; }
+    /// <summary>A personal bot: it runs on the machine it's defined on, outside the project's crew.</summary>
+    public bool                 Personal     { get; init; }
 
     /// <summary>Nothing wakes the bot until a person enables it (again).</summary>
     public bool NeedsEnabling => Enablement is "notEnabled" or "changed";
 
     /// <summary>An <c>approvals.allow</c> entry lets it run any shell command unasked.</summary>
     public bool AnyShell => Allow.Any(a => a.Trim().Equals("shell", StringComparison.OrdinalIgnoreCase) || a.Trim().Equals("shell_run", StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>Where a project's crew runs, as <c>crew --json</c> says it.</summary>
+public sealed record WireCrew
+{
+    /// <summary><c>local</c> (no shared crew), <c>here</c>, <c>elsewhere</c> or <c>unavailable</c>.</summary>
+    public string          Mode         { get; init; } = "local";
+    public string?         Holder       { get; init; }
+    public DateTimeOffset? RenewedAt    { get; init; }
+    public DateTimeOffset? ExpiresAt    { get; init; }
+    public string?         Problem      { get; init; }
+    public bool            LeaseOff     { get; init; }
+    public string?         TookOverFrom { get; init; }
+}
+
+/// <summary>A machine's bots, as <c>fuseraft bot serve</c>'s <c>GET /bots</c> returns them.</summary>
+public sealed record WireMachineBots
+{
+    public string                 Machine  { get; init; } = "";
+    public string                 Project  { get; init; } = "";
+    public WireCrew?              Crew     { get; init; }
+    public List<WireBot>          Bots     { get; init; } = [];
+    public List<WireBotInboxItem> Inbox    { get; init; } = [];
+    public List<string>           Problems { get; init; } = [];
 }
 
 public sealed record WireBotTrigger
@@ -329,4 +355,6 @@ public sealed record WireBotInboxItem
     /// <summary>The rule "approve always" adds; null when the call can only be approved once.</summary>
     public string?        SuggestedRule { get; init; }
     public DateTimeOffset CreatedAt     { get; init; }
+    /// <summary>Who resolved it, for the record (CLI 1.41.0+).</summary>
+    public string?        ResolvedBy    { get; init; }
 }

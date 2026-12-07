@@ -2357,6 +2357,9 @@ kbd {
 .bot-inbox-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; flex-wrap: wrap; min-width: 280px; }
 .bot-inbox-actions .input { min-width: 220px; flex: 1; }
 .bot-result { border-left: 3px solid var(--muted); }
+.bot-crew-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: -4px 0 12px; }
+.bot-machine { margin-bottom: 12px; }
+.bot-machine .data-table { margin-top: 8px; }
 .bot-result-ok { border-left-color: var(--ok); }
 .bot-result-warn { border-left-color: var(--warn); }
 .bot-result-err { border-left-color: var(--err); }

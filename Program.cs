@@ -118,6 +118,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<WebhookNotifier>()
 builder.Services.AddSingleton(sp => new DaemonStore(Path.Combine(web.ResolvedDataDirectory, "daemons.json"),
     sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<DaemonStore>>()));
 builder.Services.AddSingleton<DaemonService>();
+builder.Services.AddSingleton<fuseraft.Web.Services.Daemons.DaemonBots>();
 builder.Services.AddSingleton(sp => new McpServerStore(Path.Combine(web.ResolvedDataDirectory, "mcp-servers.json"),
     sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<McpServerStore>>()));
 builder.Services.AddSingleton<McpProbe>();

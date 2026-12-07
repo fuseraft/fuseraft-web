@@ -16,6 +16,16 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access)
     public Task<WireBot> ShowAsync(string workspace, string bot) =>
         cli.ItemInAsync<WireBot>(access.Check(workspace), "bot", "show", bot, "--json");
 
+    /// <summary>Which machine runs the project's shared bots (docs: bots.md#crews-across-machines).</summary>
+    public Task<WireCrew> CrewAsync(string workspace) =>
+        cli.ItemInAsync<WireCrew>(access.Check(workspace), "crew", "status", "--cached", "--json");
+
+    public Task<WireCrew> TakeCrewAsync(string workspace) =>
+        cli.ItemInAsync<WireCrew>(access.Check(workspace), "crew", "take", "--yes", "--json");
+
+    public Task<WireCrew> ReleaseCrewAsync(string workspace) =>
+        cli.ItemInAsync<WireCrew>(access.Check(workspace), "crew", "release", "--json");
+
     public Task<List<WireBotInboxItem>> InboxAsync(string workspace) =>
         cli.ListInAsync<WireBotInboxItem>(access.Check(workspace), "bot", "inbox", "--json");
 
@@ -45,16 +55,17 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access)
         return cli.ItemInAsync<WireBotRun>(access.Check(workspace), [.. args]);
     }
 
-    public Task ApproveAsync(string workspace, string bot, string id, bool always) =>
-        Resolve(workspace, always ? ["bot", "approve", bot, id, "--always", "--json"] : ["bot", "approve", bot, id, "--json"]);
+    /// <remarks><paramref name="by"/> is recorded as who answered (the CLI's <c>--by</c>, 1.41.0+).</remarks>
+    public Task ApproveAsync(string workspace, string bot, string id, bool always, string by) =>
+        Resolve(workspace, by, always ? ["bot", "approve", bot, id, "--always"] : ["bot", "approve", bot, id]);
 
-    public Task DenyAsync(string workspace, string bot, string id, string? reason) =>
-        Resolve(workspace, string.IsNullOrWhiteSpace(reason)
-            ? ["bot", "deny", bot, id, "--json"]
-            : ["bot", "deny", bot, id, reason.Trim(), "--json"]);
+    public Task DenyAsync(string workspace, string bot, string id, string? reason, string by) =>
+        Resolve(workspace, by, string.IsNullOrWhiteSpace(reason)
+            ? ["bot", "deny", bot, id]
+            : ["bot", "deny", bot, id, reason.Trim()]);
 
-    public Task AnswerAsync(string workspace, string bot, string id, string answer) =>
-        Resolve(workspace, ["bot", "answer", bot, id, answer.Trim(), "--json"]);
+    public Task AnswerAsync(string workspace, string bot, string id, string answer, string by) =>
+        Resolve(workspace, by, ["bot", "answer", bot, id, answer.Trim()]);
 
     public Task SendAsync(string workspace, string bot, string message) =>
         cli.RunInAsync(access.Check(workspace), "bot", "send", bot, message.Trim());
@@ -69,8 +80,8 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access)
     public Task RemoveAsync(string workspace, string bot) =>
         cli.RunInAsync(access.Check(workspace), "bot", "rm", bot, "--yes");
 
-    private Task Resolve(string workspace, string[] args) =>
-        cli.ItemInAsync<WireBotInboxItem>(access.Check(workspace), args);
+    private Task Resolve(string workspace, string by, string[] args) =>
+        cli.ItemInAsync<WireBotInboxItem>(access.Check(workspace), [.. args, "--by", $"{by} (fuseraft-web)", "--json"]);
 }
 
 /// <summary>What the New bot form asks for.</summary>
