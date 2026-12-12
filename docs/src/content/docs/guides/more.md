@@ -58,9 +58,9 @@ a description. See the fuseraft [context store docs](/fuseraft-cli/context-store
 
 ## Configs
 
-Scan a directory for team files and validate them with `fuseraft validate`. A config in the old
-`Orchestration:` format, or a team whose agents use `agentFile:`, shows as **old format**: validate it
-and click **Migrate…** to convert it in place with `fuseraft migrate --write`. See the fuseraft
+Scan a directory for team files and validate them with `fuseraft validate`. A file that doesn't load
+shows as **doesn't load**; validate it to see why. A config in the old `Orchestration:` format is no
+longer supported and must be rewritten as a team file. See the fuseraft
 [configuration docs](/fuseraft-cli/configuration/).
 
 **Edit** opens a team file in an editor, with a tab for each markdown agent file it names. A file the

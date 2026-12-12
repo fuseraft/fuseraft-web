@@ -76,8 +76,6 @@ internal sealed class FakeCli() : FuseraftCli(Options.Create(new FuseraftCliOpti
     }
 
     public List<(string[] Args, string Cwd)> RunsIn { get; } = [];
-    /// <summary>What <see cref="RunInAsync"/> prints to stderr.</summary>
-    public List<string> RunInStderr { get; } = [];
 
     /// <summary>When set, <see cref="RunInAsync"/> waits on it, as a long command would, until it's cancelled.</summary>
     public TaskCompletionSource? Hang { get; set; }
@@ -88,7 +86,7 @@ internal sealed class FakeCli() : FuseraftCli(Options.Create(new FuseraftCliOpti
         RunsIn.Add((args, workingDirectory));
         OnRun?.Invoke(args);
         if (Hang is { } hang) await hang.Task.WaitAsync(cancellationToken);
-        return [.. RunInStderr];
+        return [];
     }
 
     public List<fuseraft.Web.Services.Relay.BridgeTag?> Tags { get; } = [];

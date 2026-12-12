@@ -129,9 +129,6 @@ public sealed record WireConfigSummary
 
     /// <summary>How the flow runs, in team-file words: <c>steps</c>, or the pattern's name.</summary>
     public string? Flow => SelectionType == "statemachine" ? "steps" : SelectionType;
-
-    /// <summary>The file is in a format fuseraft no longer loads, and <c>fuseraft migrate</c> converts it.</summary>
-    public bool NeedsMigration => Error?.Contains("fuseraft migrate", StringComparison.Ordinal) == true;
 }
 
 public sealed record WireValidation
@@ -143,9 +140,6 @@ public sealed record WireValidation
 
     /// <summary>The team's markdown agent files, even when it doesn't load; empty before CLI 1.35.0.</summary>
     public List<string>       AgentFiles { get; init; } = [];
-
-    /// <summary>The file is in a format fuseraft no longer loads, and <c>fuseraft migrate</c> converts it.</summary>
-    public bool NeedsMigration => Issues.Any(i => i.Message.Contains("fuseraft migrate", StringComparison.Ordinal));
 }
 
 public sealed record WireIssue
