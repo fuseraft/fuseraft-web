@@ -127,7 +127,7 @@ public sealed record WireConfigSummary
     /// <summary>The markdown agent files the team names, as full paths; empty before CLI 1.35.0.</summary>
     public List<string> AgentFiles    { get; init; } = [];
 
-    /// <summary>How the flow runs, in team-file words: <c>steps</c>, or the pattern's name.</summary>
+    /// <summary>How the flow runs, in team-file words: <c>steps</c>; older CLIs could report a pattern's name.</summary>
     public string? Flow => SelectionType == "statemachine" ? "steps" : SelectionType;
 }
 

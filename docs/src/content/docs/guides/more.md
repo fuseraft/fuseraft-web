@@ -80,4 +80,4 @@ workspaces. Agent file tabs need fuseraft 1.35.0 or later; with an older CLI, on
 ## Memory
 
 Browse and delete the memories your chats and agents keep. See the fuseraft
-[knowledge docs](/fuseraft-cli/knowledge/).
+[memory docs](/fuseraft-cli/repl/#memory).
