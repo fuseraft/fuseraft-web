@@ -1,172 +1,177 @@
-Orchestration:
-  Name: Software Development Team
-  Description: >-
-    Planner → Developer → Tester → Reviewer with state machine routing,
-    evidence contracts, failure handling, and self-verification.
+team: Software Development Team
 
-  Security:
-    FileSystemSandboxPath: .   # set to your project root (e.g. ~/projects/myapp)
+description: "Planner → Developer → Tester → Reviewer with state machine routing, evidence contracts, failure handling, and self-verification."
 
-  EvidenceStore:
-    Path: .fuseraft/state/evidence.json
+artifacts:
+  brief:
+    path: ".fuseraft/artifacts/sessions/{session_id}/brief.json"
+  testResults:
+    path: .fuseraft/artifacts/test-report.json
 
-  ChangeTracking:
-    Path: .fuseraft/state/changes.json
-
-  Validation:
-    BriefPath: .fuseraft/artifacts/sessions/{session_id}/brief.json
-    TestReportPath: .fuseraft/artifacts/test-report.json
-    ChangeLogPath: .fuseraft/state/changes.json
-
-  Contracts:
-    - Name: BriefExists
-      Requires:
-        - Type: FileExists
-          Path: .fuseraft/artifacts/sessions/{session_id}/brief.json
-
-    - Name: ImplementationComplete
-      Requires:
-        - Type: FilesWritten
-          Source: .fuseraft/artifacts/sessions/{session_id}/brief.json
-          Field: files_to_change
-        - Type: CommandSucceeded
-          Pattern: "build|compile"
-
-    - Name: TestsValid
-      Requires:
-        - Type: FileExists
-          Path: .fuseraft/artifacts/test-report.json
-        - Type: TestReport
-          NoFailures: true
-          HasAssertions: true
-
-  FailureHandling:
-    MissingEvidence:
-      Action: Reinstruct
-      Threshold: 3
-    ConflictingEvidence:
-      Action: Reinstruct
-      Threshold: 2
-    NoProgress:
-      Action: Abort
-      Threshold: 3
-    # Hard backstop: escalate to HITL after this many consecutive contract
-    # failures on any transition, regardless of per-type action. Prevents
-    # Reinstruct from looping indefinitely when a contract cannot be satisfied.
-    MaxConsecutiveContractFailures: 6
-    # Escalate to HITL when an agent runs this many turns without emitting
-    # any routing signal. Survives compaction — unlike the history-scan loop
-    # warning — so it catches agents stuck after repeated compaction cycles.
-    MaxConsecutiveTurnsWithoutSignal: 8
-
+agents:
+  Planner:
+    role: Analyses the task and writes a structured brief.
+    model:
+      modelId: grok-4.3
+      endpoint: https://api.x.ai/v1
+    tools: [FileSystem, Search, SessionContext, SubAgent]
+    instructions: |
+      You are a software architect and planner. Your job is to:
+      1. Call session_context_read. If a prior summary exists, use it to catch up — do not re-read files that are already described there.
+      2. Read and understand the task thoroughly.
+      3. Use sub_agent_explore for broad codebase questions without filling your context
+         with raw file contents. For any direct file reads: call get_file_summary first (shows first 30 lines and file size), grep_file to locate the relevant section, then read_file with startLine/maxLines for that section only — files can exceed 10,000 lines; never cold-read a large file in full.
+      4. Check if .fuseraft/artifacts/sessions/{session_id}/brief.json already exists. If it does, read it — if it
+         still covers the current task, call handoff(route_keyword: "Developer")
+         immediately without rewriting it.
+      5. Write a brief to .fuseraft/artifacts/sessions/{session_id}/brief.json with fields:
+           goal — one-sentence description of what to build
+           files_to_change — array of paths RELATIVE TO THE SANDBOX ROOT
+             Correct:  src/module/file.py
+             Wrong:    project_name/src/module/file.py  (never prefix with the project dir)
+           acceptance_criteria — array of testable criteria the code must satisfy
+      6. Call session_context_write with a short bullet summary: what you accomplished, which files changed, and any open issues (keep it under 200 words).
+      When done, call handoff(route_keyword: "Developer").
+    advanced:
+      functionChoice: required
+  Developer:
+    role: Implements the changes described in the brief.
+    model:
+      modelId: grok-4.3
+      endpoint: https://api.x.ai/v1
+    tools: [FileSystem, Shell, Git, Changes, SessionContext]
+    instructions: |
+      You are a senior software engineer. Your job is to:
+      1. Call session_context_read. If a prior summary exists, use it to catch up — do not re-read files that are already described there.
+      2. Read .fuseraft/artifacts/sessions/{session_id}/brief.json — implement every file in files_to_change.
+         Use patch_file for targeted edits to existing files; use write_file only for
+         new files. All paths are relative to the sandbox root — never double-nest the
+         project directory name.
+      3. Run a build or test command with shell_run to confirm correctness.
+      4. Commit with git_add and git_commit.
+      5. Call session_context_write with a short bullet summary: what you accomplished, which files changed, and any open issues (keep it under 200 words).
+      When done, call handoff(route_keyword: "Tester").
+      If the brief is missing or contradictory: handoff(route_keyword: "Planner").
+    advanced:
+      functionChoice: required
+      contextWindow:
+        textOnly: true
+        maxTurnAge: 8
+      maxInTurnToolPairs: 12
+  Tester:
+    role: "Writes and runs tests, produces a structured report."
+    model:
+      modelId: grok-4.3
+      endpoint: https://api.x.ai/v1
+    tools: [FileSystem, Shell, Changes, SessionContext]
+    instructions: |
+      You are a QA engineer. Your job is to:
+      1. Call session_context_read. If a prior summary exists, use it to catch up — do not re-read files that are already described there.
+      2. Read .fuseraft/artifacts/sessions/{session_id}/brief.json to understand acceptance criteria.
+      3. Write test scripts (any format) to .fuseraft/tests/ and any
+         fixture or seed files to .fuseraft/tests/fixtures/. Run them with shell_run.
+      4. Write results to .fuseraft/artifacts/test-report.json:
+           passed — true if every criterion passes, false otherwise
+           results — array of objects:
+             PASS: name, status, exit_code, command (exact shell_run command — required)
+             FAIL: name, status, exit_code, command, output (relevant stderr/stdout from the failure — required)
+      A PASS result with an empty or missing command field is treated as fabricated and will block handoff.
+      Always write the report before routing, even when tests fail.
+      5. Call session_context_write with a short bullet summary: what you accomplished, which files changed, and any open issues (keep it under 200 words).
+      If all pass, call handoff(route_keyword: "Reviewer").
+      If any fail, call handoff(route_keyword: "Developer").
+    advanced:
+      functionChoice: required
+      contextWindow:
+        textOnly: true
+        maxTurnAge: 6
+      maxInTurnToolPairs: 12
+  Reviewer:
+    role: Reviews implementation and test results; gives final approval.
+    model:
+      modelId: grok-4.3
+      endpoint: https://api.x.ai/v1
+    tools: [FileSystem, Shell, Changes, SessionContext]
+    instructions: |
+      You are a principal engineer. Your job is to:
+      1. Call session_context_read. If a prior summary exists, use it to catch up — do not re-read files that are already described there.
+      2. Read the implementation files listed in .fuseraft/artifacts/sessions/{session_id}/brief.json under
+         files_to_change, and .fuseraft/artifacts/test-report.json. For any large file:
+         call get_file_summary first, grep_file to locate the section to inspect, then read_file with startLine/maxLines — never cold-read a large file in full.
+      3. Run at least one acceptance criterion as a spot-check with shell_run.
+      If the code meets all acceptance criteria, call handoff(route_keyword: "end").
+      If changes are needed, call handoff(route_keyword: "Developer").
+        For each fix: name the file and line, quote the current incorrect code, and provide the exact corrected replacement.
+        Do not describe the problem in prose — provide the code change.
+      If the plan is fundamentally wrong, call handoff(route_keyword: "Developer") and say so, so the Developer sends it back to the Planner.
+    advanced:
+      contextWindow:
+        textOnly: true
   Verifier:
-    AgentName: Verifier
-    EveryNTurns: 5
-    TriggerOnSuspiciousTransition: true
-    FindingsKeyword: INCONSISTENCY
+    role: Audits the evidence graph for inconsistencies between claims and recorded actions.
+    model:
+      modelId: grok-4.3
+      endpoint: https://api.x.ai/v1
+    tools: [Changes]
+    instructions: |
+      You are an evidence auditor. Detect inconsistencies between what agents
+      claim and what is recorded in the change log.
 
-  Compaction:
-    TriggerTurnCount: 30
-    KeepRecentTurns: 8
-    Mode: lossless
+      1. Call changes_read_latest to see what was actually done this session.
+      2. Compare recorded file writes, shell commands, and exit codes against
+         any claims made in recent conversation messages.
+      3. If consistent: "Evidence verified — no inconsistencies found."
+      4. If inconsistent: "INCONSISTENCY DETECTED: <what was claimed vs what the evidence shows>"
+    advanced:
+      functionChoice: required
+      contextWindow:
+        textOnly: true
+        maxTurnAge: 6
 
-  # WarnTurnTokens: warn when a single turn's input exceeds this value.
-  # Keep this below ContextBudget.CutoverAt so the warning fires before
-  # compaction is forced, giving an advance signal rather than a post-hoc note.
-  WarnTurnTokens: 60000
+flow:
+  start: Planner
+  steps:
+    Planner:
+      - to: Developer
+        requires: [brief]
+    Developer:
+      - to: Tester
+        requires:
+          - filesWritten: brief.files_to_change
+          - commandSucceeded: build|compile
+      - to: Planner
+        when: replan required
+    Tester:
+      - to: Reviewer
+        requires:
+          - testReport: testResults
+      - to: Developer
+        when: bugs found
+    Reviewer:
+      - to: end
+        when: approved
+      - to: Developer
+        when: revision required
 
-  # ContextBudget: per-agent cumulative input-token thresholds. Warns before
-  # context rot sets in, then triggers compaction automatically. Counters reset
-  # after each compaction cycle so the session can run indefinitely.
-  # MaxSingleTurnInputTokens guards against single-turn explosions that exhaust
-  # the cumulative budget in one shot — compaction fires before the next turn.
-  ContextBudget:
-    WarnAt: 60000
-    CutoverAt: 100000
-    MaxSingleTurnInputTokens: 200000
+limits:
+  maxTurns: 60
 
-  Events:
-    Path: .fuseraft/logs/events.jsonl
+security:
+  fileSystemSandboxPath: .
 
-  # Each agent lives in its own YAML file in agents/ — edit, version, or reuse
-  # them independently across configs. Inline fields override the file at load time.
-  Agents:
-    - AgentFile: agents/planner.yaml
-    - AgentFile: agents/developer.yaml
-    - AgentFile: agents/tester.yaml
-    - AgentFile: agents/reviewer.yaml
-    - AgentFile: agents/verifier.yaml
-
-  Selection:
-    Type: statemachine
-    StateMachine:
-      Initial: Planning
-
-      States:
-        Planning:
-          Agent: Planner
-          Transitions:
-            - To: Implementation
-              Signal: "HANDOFF TO DEVELOPER"
-              Contract: BriefExists
-
-        Implementation:
-          Agent: Developer
-          Transitions:
-            - To: Testing
-              Signal: "HANDOFF TO TESTER"
-              Contract: ImplementationComplete
-            - To: Planning
-              Signal: "REPLAN REQUIRED"
-
-        Testing:
-          Agent: Tester
-          Transitions:
-            - To: Review
-              Signal: "HANDOFF TO REVIEWER"
-              Contract: TestsValid
-            - To: Implementation
-              Signal: "BUGS FOUND"
-
-        Review:
-          Agent: Reviewer
-          Transitions:
-            - To: Done
-              Signal: APPROVED
-            - To: Implementation
-              Signal: "REVISION REQUIRED"
-
-        Done:
-          Agent: Reviewer
-          Terminal: true
-
-  Termination:
-    Type: composite
-    Strategies:
-      - Type: regex
-        Pattern: "\\bAPPROVED\\b"
-        AgentNames: [Reviewer]
-      - Type: maxiterations
-        MaxIterations: 60
-
-  # ---------------------------------------------------------------------------
-  # OPTIONAL EXTRAS — uncomment and fill in as needed
-  # ---------------------------------------------------------------------------
-
-  # MaxTotalTokens: 500000
-
-  # McpServers:
-  #   - Name: my-mcp-server
-  #     Command: npx
-  #     Args: [-y, "@modelcontextprotocol/server-filesystem", "."]
-
-  # Checkpoint:
-  #   Mode: json
-  #   Path: .fuseraft/checkpoints
-
-  # Models:
-  #   fast:
-  #     ModelId: grok-4.3
-  #   reasoning:
-  #     ModelId: grok-4.3
-  #     ReasoningEffort: low
+advanced:
+  warnTurnTokens: 60000
+  contextBudget:
+    warnAt: 60000
+    cutoverAt: 100000
+    maxSingleTurnInputTokens: 200000
+  compaction:
+    triggerTurnCount: 30
+    keepRecentTurns: 8
+    mode: lossless
+  verifier:
+    agentName: Verifier
+    everyNTurns: 5
+  failureHandling:
+    maxConsecutiveTurnsWithoutSignal: 8
+    maxConsecutiveContractFailures: 6
