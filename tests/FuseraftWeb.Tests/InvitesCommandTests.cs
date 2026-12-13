@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Services.Users;
 
 namespace FuseraftWeb.Tests;
@@ -14,7 +15,7 @@ public sealed class InvitesCommandTests : IDisposable
     [Fact]
     public void Add_PrintsTheCodeOnce_ListShowsIt_AndRevokeRemovesIt()
     {
-        var store  = new InviteStore(Path.Combine(_dir, "invites.json"));
+        var store  = new InviteStore(Path.Combine(_dir, "invites.json"), new ServerAudit(Path.Combine(_dir, "audit.jsonl")));
         var output = new StringWriter();
 
         Assert.Equal(0, InvitesCommand.Execute(store, ["add", "--uses", "3", "--days", "2", "--note", "class"], output));
@@ -35,7 +36,7 @@ public sealed class InvitesCommandTests : IDisposable
     [Fact]
     public void BadArguments_AreRefused()
     {
-        var store = new InviteStore(Path.Combine(_dir, "invites.json"));
+        var store = new InviteStore(Path.Combine(_dir, "invites.json"), new ServerAudit(Path.Combine(_dir, "audit.jsonl")));
         Assert.Throws<ArgumentException>(() => InvitesCommand.Execute(store, ["add", "--days", "zero"], new StringWriter()));
         Assert.Equal(1, InvitesCommand.Execute(store, ["frobnicate"], new StringWriter()));
     }

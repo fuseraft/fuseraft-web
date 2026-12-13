@@ -396,6 +396,8 @@ public sealed record WireBotAuditCheck
     public int     Lines   { get; init; }
     public string? Head    { get; init; }
     public string? Problem { get; init; }
+    /// <summary>The last good line's number, which is more than <see cref="Lines"/> once early lines were deleted. Set by this server's check only.</summary>
+    public long?   Seq     { get; init; }
 }
 
 /// <summary>A bot's audit log and its check.</summary>

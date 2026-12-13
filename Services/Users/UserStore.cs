@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using fuseraft.Web.Services.Audit;
 
 namespace fuseraft.Web.Services.Users;
 
@@ -25,11 +26,13 @@ public sealed partial class UserStore
     private DateTime _loadedWriteTime;
     private readonly string _dataDir;
     private readonly AuthOptions _auth;
+    private readonly ServerAudit _audit;
 
-    public UserStore(IOptions<WebOptions> web, IOptions<AuthOptions> auth)
+    public UserStore(IOptions<WebOptions> web, IOptions<AuthOptions> auth, ServerAudit audit)
     {
         _dataDir = web.Value.ResolvedDataDirectory;
         _auth    = auth.Value;
+        _audit   = audit;
         _path    = Path.Combine(_dataDir, "users.json");
         Refresh();
         if (_users.Count == 0) SetupCode = NewCode();
@@ -122,7 +125,8 @@ public sealed partial class UserStore
         return FindByName(name) is null ? null : $"There's already an account named '{name}'.";
     }
 
-    public WebUser Create(string userName, string? password, bool isAdmin, string? displayName = null, ExternalLogin? login = null)
+    public WebUser Create(string userName, string? password, bool isAdmin, AuditActor by, string? displayName = null,
+        ExternalLogin? login = null, string? how = null)
     {
         if (ValidateNewName(userName) is { } problem) throw new ArgumentException(problem);
         if (password is not null && PasswordHashing.Validate(password) is { } weak) throw new ArgumentException(weak);
@@ -149,50 +153,98 @@ public sealed partial class UserStore
             SetupCode = null;
             Persist();
         }
+        var detail = string.Join(", ", new[] { user.IsAdmin ? "admin" : "user", login is null ? null : $"sign-on {login.Issuer}", how }.OfType<string>());
+        _audit.Record(AuditEvents.User, AuditEvents.UserCreated, by, user.UserName, detail);
         Changed?.Invoke();
         return user;
     }
 
     /// <summary>Changes an account. A change that should end its sign-ins (see <see cref="WebUser.SecurityStamp"/>) passes <paramref name="signOut"/>.</summary>
-    public void Update(string id, Action<WebUser> change, bool signOut = false)
+    public void Update(string id, Action<WebUser> change, AuditActor by, bool signOut = false)
     {
+        Facts before, after;
         Refresh();
         lock (_lock)
         {
             var user = _users.FirstOrDefault(u => u.Id == id) ?? throw new InvalidOperationException("No such account.");
-            var before = (user.IsAdmin, user.Disabled);
+            before = Facts.Of(user);
             change(user);
             if (before.IsAdmin && !before.Disabled && (!user.IsAdmin || user.Disabled) && !OtherAdminExists(id))
             {
-                (user.IsAdmin, user.Disabled) = before;
+                (user.IsAdmin, user.Disabled) = (before.IsAdmin, before.Disabled);
                 throw new InvalidOperationException("That's the last admin; make someone else an admin first.");
             }
             if (signOut) user.SecurityStamp = Guid.NewGuid().ToString("N");
             Persist();
+            after = Facts.Of(user);
         }
+        foreach (var (evt, detail) in Facts.Changes(before, after))
+            _audit.Record(AuditEvents.User, evt, by, after.UserName, detail);
         Changed?.Invoke();
     }
 
-    public void SetPassword(string id, string password)
+    /// <summary>
+    /// Whether <paramref name="password"/> is the account's current one, for a change of its own password; an account
+    /// without one passes. A wrong one is recorded, since someone with a stolen sign-in would try this.
+    /// </summary>
+    public bool CheckCurrentPassword(string id, string? password, AuditActor by)
+    {
+        var user = Find(id) ?? throw new InvalidOperationException("No such account.");
+        if (user.PasswordHash is null || PasswordHashing.Verify(password ?? "", user.PasswordHash)) return true;
+        _audit.Record(AuditEvents.User, AuditEvents.PasswordChangeFailed, by, user.UserName, "wrong current password", outcome: "failed");
+        return false;
+    }
+
+    public void SetPassword(string id, string password, AuditActor by)
     {
         if (PasswordHashing.Validate(password) is { } weak) throw new ArgumentException(weak);
-        Update(id, u => u.PasswordHash = PasswordHashing.Hash(password), signOut: true);
+        Update(id, u => u.PasswordHash = PasswordHashing.Hash(password), by, signOut: true);
     }
 
     /// <summary>Removes an account. Its fuseraft home is left on disk.</summary>
-    public void Delete(string id)
+    public void Delete(string id, AuditActor by)
     {
+        WebUser? user;
         Refresh();
         lock (_lock)
         {
-            var user = _users.FirstOrDefault(u => u.Id == id);
+            user = _users.FirstOrDefault(u => u.Id == id);
             if (user is null) return;
             if (user is { IsAdmin: true, Disabled: false } && !OtherAdminExists(id))
                 throw new InvalidOperationException("That's the last admin; make someone else an admin first.");
             _users.Remove(user);
             Persist();
         }
+        _audit.Record(AuditEvents.User, AuditEvents.UserDeleted, by, user.UserName, $"its home {user.Home} was kept");
         Changed?.Invoke();
+    }
+
+    /// <summary>Whether a name typed at sign-in could be a username, so a password typed in the wrong box isn't recorded.</summary>
+    internal static bool LooksLikeName(string? userName) => NameRegex().IsMatch(Normalize(userName));
+
+    /// <summary>What the audit log records about an account; preferences such as email choices aren't in it.</summary>
+    private sealed record Facts(string UserName, string? DisplayName, bool IsAdmin, bool Disabled, string? PasswordHash,
+        IReadOnlyList<ExternalLogin> Logins, string Home, IReadOnlyList<string> Roots, string? Email)
+    {
+        public static Facts Of(WebUser u) =>
+            new(u.UserName, u.DisplayName, u.IsAdmin, u.Disabled, u.PasswordHash, [.. u.Logins], u.Home, [.. u.WorkspaceRoots], u.Email);
+
+        public static IEnumerable<(string Event, string? Detail)> Changes(Facts a, Facts b)
+        {
+            if (a.UserName != b.UserName || a.DisplayName != b.DisplayName)
+                yield return (AuditEvents.Renamed, $"{Label(a)} → {Label(b)}");
+            if (a.IsAdmin != b.IsAdmin) yield return (b.IsAdmin ? AuditEvents.AdminGranted : AuditEvents.AdminRevoked, null);
+            if (a.Disabled != b.Disabled) yield return (b.Disabled ? AuditEvents.UserDisabled : AuditEvents.UserEnabled, null);
+            if (a.PasswordHash != b.PasswordHash)
+                yield return (AuditEvents.PasswordChanged, b.PasswordHash is null ? "removed" : a.PasswordHash is null ? "set" : null);
+            foreach (var l in b.Logins.Except(a.Logins)) yield return (AuditEvents.LoginLinked, l.Issuer);
+            foreach (var l in a.Logins.Except(b.Logins)) yield return (AuditEvents.LoginUnlinked, l.Issuer);
+            if (a.Email != b.Email) yield return (AuditEvents.EmailChanged, b.Email is null ? "removed" : $"to {b.Email}");
+            if (!a.Roots.SequenceEqual(b.Roots)) yield return (AuditEvents.WorkspaceRootsChanged, string.Join(", ", b.Roots));
+            if (a.Home != b.Home) yield return (AuditEvents.HomeChanged, b.Home);
+        }
+
+        private static string Label(Facts f) => f.DisplayName is { Length: > 0 } d ? $"{f.UserName} ({d})" : f.UserName;
     }
 
     public bool CheckSetupCode(string? code) =>

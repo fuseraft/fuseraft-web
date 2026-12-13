@@ -4,6 +4,7 @@
 @inject WebhookNotifier Notifier
 @inject IOptions<WebhookOptions> Options
 @inject ILogger<Webhooks> Logger
+@inject fuseraft.Web.Services.Audit.AuditLineSender LineSender
 @using Microsoft.Extensions.Options
 @using fuseraft.Web.Services.Webhooks
 
@@ -30,7 +31,7 @@ else
                 <div class="webhook-head">
                     <div>
                         <strong>@hook.Name</strong>
-                        <span class="badge badge-muted">@(hook.Format == WebhookFormat.Slack ? "Slack" : "JSON")</span>
+                        <span class="badge badge-muted">@FormatName(hook.Format)</span>
                         <div class="mono small muted webhook-url">@hook.Url</div>
                     </div>
                     <button class="toggle-btn @(hook.Enabled ? "toggle-on" : "toggle-off")"
@@ -40,6 +41,35 @@ else
                     <label><input type="checkbox" checked="@hook.Attention" @onchange="e => Change(hook, h => h.Attention = e.Value is true)" /> approvals and questions</label>
                     <label><input type="checkbox" checked="@hook.Results" @onchange="e => Change(hook, h => h.Results = e.Value is true)" /> sessions, daemon tasks and scheduled jobs that finish or fail</label>
                     <label><input type="checkbox" checked="@hook.Replies" @onchange="e => Change(hook, h => h.Replies = e.Value is true)" /> chat replies</label>
+                    @if (Current.User.IsAdmin || hook.Audit)
+                    {
+                        <label title="The heads of the audit logs, when they've changed, so a copy is kept off this server"><input type="checkbox" checked="@hook.Audit" @onchange="e => Change(hook, h => h.Audit = e.Value is true)" /> audit checkpoints</label>
+                    }
+                    @if ((Current.User.IsAdmin || hook.AuditLines) && hook.Format != WebhookFormat.Slack)
+                    {
+                        <label title="Every line of this server's audit log, as written and in order, from the oldest kept"><input type="checkbox" checked="@hook.AuditLines" @onchange="e => ChangeLines(hook, e.Value is true)" /> every line of the audit log@(LineSender.SentThrough(hook.Id) is { } through ? $" (sent through line {through})" : "")</label>
+                    }
+                </div>
+                <div class="webhook-headers">
+                    @foreach (var name in hook.HeaderNames)
+                    {
+                        <span class="badge badge-muted mono">@name: ••••</span>
+                        <button class="link-btn small" @onclick="() => RemoveHeader(hook, name)">remove</button>
+                    }
+                    @if (_headerFor == hook.Id)
+                    {
+                        <div class="webhook-header-form">
+                            <input class="input" placeholder="Authorization" @bind="_headerName" aria-label="Header name" />
+                            <input class="input" type="password" placeholder="Splunk 1234…" @bind="_headerValue" aria-label="Header value" autocomplete="off" />
+                            <button class="btn btn-sm btn-primary" @onclick="() => AddHeader(hook)">Add</button>
+                            <button class="btn btn-sm" @onclick="() => _headerFor = null">Cancel</button>
+                        </div>
+                        @if (_headerError is not null) { <div class="form-hint text-err">@_headerError</div> }
+                    }
+                    else if (hook.HeaderNames.Count < WebhookHeaders.Max)
+                    {
+                        <button class="link-btn small" @onclick="() => { _headerFor = hook.Id; _headerError = null; }">Add a header</button>
+                    }
                 </div>
                 @if (_shownSecret?.Id == hook.Id)
                 {
@@ -47,7 +77,7 @@ else
                 }
                 <div class="email-actions">
                     <button class="btn btn-sm" @onclick="() => TestAsync(hook)" disabled="@(_testing == hook.Id)">@(_testing == hook.Id ? "Sending…" : "Send a test")</button>
-                    @if (hook.Format == WebhookFormat.Json)
+                    @if (hook.Format != WebhookFormat.Slack)
                     {
                         <button class="btn btn-sm" @onclick="() => ShowSecret(hook)">Show secret</button>
                         <button class="btn btn-sm" @onclick="() => NewSecret(hook)">New secret</button>
@@ -92,8 +122,9 @@ else
                     <select class="input" id="webhook-format" @bind="_format">
                         <option value="@WebhookFormat.Json">JSON, signed</option>
                         <option value="@WebhookFormat.Slack">Slack message</option>
+                        <option value="@WebhookFormat.JsonLines">JSON lines, signed (Splunk, log collectors)</option>
                     </select>
-                    <div class="form-hint">Slack message works with Slack's incoming webhooks, Mattermost, and Discord (add <code>/slack</code> to its URL). Each request carries a title, a one-line summary and a link, never command output or file contents.</div>
+                    <div class="form-hint">Slack message works with Slack's incoming webhooks, Mattermost, and Discord (add <code>/slack</code> to its URL). JSON lines posts one JSON object per line, for Splunk's <code>/services/collector/raw</code> and other log collectors; add its token as a header. Each notification carries a title, a one-line summary and a link, never command output or file contents.</div>
                 </div>
                 <button class="btn btn-primary" @onclick="Add">Add webhook</button>
             </div>
@@ -128,8 +159,8 @@ else
         if (_addError is not null) return;
         try
         {
-            var hook = Store.Add(new Webhook { OwnerId = Current.User.Id, Name = _name.Trim(), Url = _url.Trim(), Format = _format });
-            if (hook.Format == WebhookFormat.Json) _shownSecret = (hook.Id, Store.Secret(hook.Id)!);
+            var hook = Store.Add(new Webhook { OwnerId = Current.User.Id, Name = _name.Trim(), Url = _url.Trim(), Format = _format }, Current.Actor);
+            if (hook.Format != WebhookFormat.Slack) _shownSecret = (hook.Id, Store.Secret(hook.Id)!);
             (_name, _url, _format) = ("", "", default);
         }
         catch (InvalidOperationException ex) { _addError = ex.Message; }
@@ -139,14 +170,45 @@ else
     private void Change(Webhook hook, Action<Webhook> change)
     {
         if (!Mine(hook)) return;
-        Store.Update(hook.Id, change);
+        Store.Update(hook.Id, change, Current.Actor);
         Load();
     }
+
+    private string? _headerFor, _headerName, _headerValue, _headerError;
+
+    private void AddHeader(Webhook hook)
+    {
+        if (!Mine(hook)) return;
+        _headerError = Store.SetHeader(hook.Id, _headerName ?? "", _headerValue ?? "", Current.Actor);
+        if (_headerError is not null) return;
+        (_headerFor, _headerName, _headerValue) = (null, null, null);
+        Load();
+    }
+
+    private void RemoveHeader(Webhook hook, string name)
+    {
+        if (!Mine(hook)) return;
+        Store.RemoveHeader(hook.Id, name, Current.Actor);
+        Load();
+    }
+
+    private void ChangeLines(Webhook hook, bool on)
+    {
+        Change(hook, h => h.AuditLines = on);
+        if (on) LineSender.Wake();
+    }
+
+    private static string FormatName(WebhookFormat format) => format switch
+    {
+        WebhookFormat.Slack     => "Slack",
+        WebhookFormat.JsonLines => "JSON lines",
+        _                       => "JSON",
+    };
 
     private void Delete(Webhook hook)
     {
         if (!Mine(hook)) return;
-        Store.Delete(hook.Id);
+        Store.Delete(hook.Id, Current.Actor);
         Load();
     }
 
@@ -161,7 +223,7 @@ else
     private void NewSecret(Webhook hook)
     {
         if (!Mine(hook)) return;
-        _shownSecret = (hook.Id, Store.RegenerateSecret(hook.Id));
+        _shownSecret = (hook.Id, Store.RegenerateSecret(hook.Id, Current.Actor));
     }
 
     private async Task TestAsync(Webhook hook)

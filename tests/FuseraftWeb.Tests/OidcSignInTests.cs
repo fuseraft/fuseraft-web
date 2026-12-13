@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using System.Security.Claims;
 using fuseraft.Web.Services.Users;
 
@@ -63,7 +64,7 @@ public sealed class OidcSignInTests : IDisposable
     {
         var bob = _accounts.Add("bob");
         OidcSignIn.Resolve(_accounts.Store, new OidcOptions(), Identity("s1", null), bob.Id);
-        _accounts.Store.Update(bob.Id, u => u.Disabled = true);
+        _accounts.Store.Update(bob.Id, u => u.Disabled = true, AuditActor.System);
 
         Assert.Contains("disabled", OidcSignIn.Resolve(_accounts.Store, new OidcOptions(), Identity("s1", null), null).Problem);
     }
@@ -77,5 +78,20 @@ public sealed class OidcSignInTests : IDisposable
     public void ReturnUrls_StayOnSite(string? returnUrl, string expected)
     {
         Assert.Equal(expected, AccountEndpoints.SafeReturn(returnUrl));
+    }
+
+    [Fact]
+    public void A_new_account_and_a_link_are_recorded_from_the_sign_on()
+    {
+        var config = new OidcOptions { AutoProvision = true, AllowedEmailDomains = ["example.com"] };
+        OidcSignIn.Resolve(_accounts.Store, config, Identity("s9", "eve@example.com"), null, "203.0.113.9");
+        var bob = _accounts.Add("bob");
+        OidcSignIn.Resolve(_accounts.Store, new OidcOptions(), Identity("s1", "bob@example.com"), bob.Id, "203.0.113.10");
+
+        var created = _accounts.Audit.Read().Single(e => e is { Event: "userCreated", Target: "eve" });
+        Assert.Equal(("anonymous", "oidc", "203.0.113.9"), (created.Actor, created.Via, created.Address));
+        Assert.Contains("sign-on " + Issuer, created.Detail);
+        var linked = _accounts.Audit.Read().Single(e => e.Event == "loginLinked");
+        Assert.Equal(("bob", "bob", Issuer), (linked.Actor, linked.Target, linked.Detail));
     }
 }

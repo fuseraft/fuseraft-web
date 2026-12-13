@@ -69,3 +69,9 @@ fuseraft-web users disable bob           # ends bob's sign-ins at once
   a role change applies from its next request.
 - A sign-in lasts 12 hours without activity ([`Auth:SessionHours`](/fuseraft-web/reference/config/)).
 - The last admin can't be demoted, disabled or removed.
+
+## The audit log
+
+Sign-ins and every change to accounts, invites and settings are recorded in the server's audit log.
+Admins read it on the **Audit** page; see [Audit log](/fuseraft-web/guides/audit/). Everyone sees
+their own sign-ins and changes to their account under **Recent activity** on the Account page.

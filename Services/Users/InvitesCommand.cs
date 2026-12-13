@@ -1,3 +1,5 @@
+using fuseraft.Web.Services.Audit;
+
 namespace fuseraft.Web.Services.Users;
 
 /// <summary><c>fuseraft-web invites …</c>: make and revoke invite codes from a shell.</summary>
@@ -18,7 +20,7 @@ public static class InvitesCommand
             .AddEnvironmentVariables()
             .Build();
         var web   = config.GetSection("Fuseraft").Get<WebOptions>() ?? new WebOptions();
-        var store = new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json"));
+        var store = new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json"), ServerAudit.For(web));
         try
         {
             return Execute(store, args, Console.Out);
@@ -55,13 +57,13 @@ public static class InvitesCommand
                         default: throw new ArgumentException(Usage);
                     }
                 }
-                var (invite, code) = store.Create(uses, days is { } x ? TimeSpan.FromDays(x) : null, note, "shell");
+                var (invite, code) = store.Create(uses, days is { } x ? TimeSpan.FromDays(x) : null, note, AuditActor.Shell);
                 output.WriteLine(code);
                 output.WriteLine($"Invite {invite.Id}: {uses} use(s), expires {invite.Expires?.ToString("u") ?? "never"}. Sign up at /signup.");
                 return 0;
 
             case ["revoke", var id]:
-                store.Revoke(id);
+                store.Revoke(id, AuditActor.Shell);
                 output.WriteLine($"Revoked {id}.");
                 return 0;
 

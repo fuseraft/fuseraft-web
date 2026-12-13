@@ -309,7 +309,7 @@ else
             };
 
             var apiKey = string.IsNullOrWhiteSpace(_formApiKey) ? null : _formApiKey.Trim();
-            await ProfileService.SaveAsync(profile, apiKey);
+            await ProfileService.SaveAsync(profile, apiKey, Current.Actor);
             _showForm = false;
             _editId   = null;
         }
@@ -330,7 +330,7 @@ else
     private async Task ConfirmDelete()
     {
         if (_deleteId is null) return;
-        await ProfileService.DeleteAsync(_deleteId);
+        await ProfileService.DeleteAsync(_deleteId, Current.Actor);
         _deleteId = null;
         StateHasChanged();
     }

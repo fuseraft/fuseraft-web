@@ -76,6 +76,8 @@ unlike email. Pick a format:
 
 - **Slack message** posts `{"text": "…"}`, which Slack's incoming webhooks and Mattermost take as
   is. Discord takes it at the webhook's URL with `/slack` added.
+- **JSON lines, signed** posts the same JSON on one line, ending with a line break, for log
+  collectors such as Splunk's HTTP Event Collector.
 - **JSON, signed** posts the notification for your own service to act on:
 
 ```json
@@ -92,16 +94,39 @@ unlike email. Pick a format:
 ```
 
 `type` is one of `approval`, `question`, `session.finished`, `session.failed`, `task.finished`,
-`task.failed`, `job.finished`, `job.failed`, `chat.replied`, `chat.failed` and `test`. `link` is a
-full URL once an admin sets `Fuseraft:PublicUrl`, otherwise a path.
+`task.failed`, `job.finished`, `job.failed`, `chat.replied`, `chat.failed`, `audit.head` and `test`.
+`link` is a full URL once an admin sets `Fuseraft:PublicUrl`, otherwise a path.
+
+`audit.head` goes only to admins' webhooks with **audit checkpoints** on. It carries the audit logs'
+heads in `data`, to keep off the server (see
+[Keeping a copy off the server](/fuseraft-web/guides/audit/#keeping-a-copy-off-the-server)):
+
+```json
+{
+  "type": "audit.head",
+  "title": "Audit checkpoint: the server's log at line 1284",
+  "category": "audit",
+  "level": "info",
+  "data": {
+    "logs": [
+      { "log": "server", "label": "this server", "lines": 1284, "head": "3fa9c2d81b0e…", "intact": true, "problem": null },
+      { "log": "bot:user:bob:-srv-site/ops", "label": "ops · bob · site", "lines": 57, "head": "d02e8b8f4692…", "intact": true, "problem": null }
+    ]
+  }
+}
+```
 
 Each request is signed the [Standard Webhooks](https://www.standardwebhooks.com/) way, with
 `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. Check them with any Standard
 Webhooks library and the webhook's secret (**Show secret**), and turn away requests that don't
-match or are more than a few minutes old. **New secret** replaces it. Webhook URLs and secrets are
-stored encrypted with the server's data-protection keys.
+match or are more than a few minutes old. **New secret** replaces it.
 
-Each webhook chooses which groups it gets: approvals and questions, results, chat replies. A
+**Add a header** sends one with every request, such as `Authorization` for a receiver that wants a
+token. Its value isn't shown again, and only its name is recorded in the audit log. Webhook URLs,
+secrets and header values are stored encrypted with the server's data-protection keys.
+
+Each webhook chooses which groups it gets: approvals and questions, results, chat replies, and
+for an admin, audit checkpoints and [every line of the audit log](/fuseraft-web/guides/audit/#a-webhook). A
 receiver that's down or answers `5xx` or `429` is tried again after 5 seconds, 30 seconds and 2
 minutes. An approval answered meanwhile isn't sent again. The page shows each webhook's last few
 deliveries, and **Send a test** checks one. Like email, requests carry a title, a one-line

@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using Microsoft.AspNetCore.DataProtection;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services;
@@ -35,12 +36,12 @@ public sealed class DaemonServiceTests
     public async Task Added_DaemonsCanBeRemoved_ConfiguredOnesStay()
     {
         var service = Service(new DaemonEndpoint { Name = "kept", Url = "ws://k:1/attach" });
-        var added = service.Add(" mine ", " ws://m:1/attach ", "  ");
+        var added = service.Add(" mine ", " ws://m:1/attach ", "  ", AuditActor.System);
 
         Assert.Equal(("mine", "ws://m:1/attach", null), (added.Endpoint.Name, added.Endpoint.Url, added.Endpoint.Token));
 
-        await service.RemoveAsync(added.Id);
-        await service.RemoveAsync(service.Connections.Single().Id);
+        await service.RemoveAsync(added.Id, AuditActor.System);
+        await service.RemoveAsync(service.Connections.Single().Id, AuditActor.System);
 
         Assert.Equal("kept", Assert.Single(service.Connections).Endpoint.Name);
     }
@@ -70,8 +71,8 @@ public sealed class DaemonServiceTests
         var configured = new DaemonEndpoint { Name = "ci", Url = "wss://ci:1/attach" };
 
         var first = Stored(dir, protection, configured);
-        var added = first.Add("mine", "wss://m:1/attach", "s3cret", "AB:" + string.Join(':', Enumerable.Repeat("CD", 31)));
-        await first.DisconnectAsync(added);
+        var added = first.Add("mine", "wss://m:1/attach", "s3cret", AuditActor.System, "AB:" + string.Join(':', Enumerable.Repeat("CD", 31)));
+        await first.DisconnectAsync(added, AuditActor.System);
         var ids = first.Connections.ToDictionary(c => c.Endpoint.Name, c => c.ClientId);
 
         var second = Stored(dir, protection, configured);
@@ -89,20 +90,20 @@ public sealed class DaemonServiceTests
         using var dir = new TempDir();
         var protection = new EphemeralDataProtectionProvider();
         var first = Stored(dir, protection);
-        var added = first.Add("mine", "ws://m:1/attach", null);
+        var added = first.Add("mine", "ws://m:1/attach", null, AuditActor.System);
         var oldId = added.ClientId;
 
-        await first.RemoveAsync(added.Id);
+        await first.RemoveAsync(added.Id, AuditActor.System);
 
         Assert.Empty(Stored(dir, protection).Connections);
-        Assert.NotEqual(oldId, Stored(dir, protection).Add("mine", "ws://m:1/attach", null).ClientId);
+        Assert.NotEqual(oldId, Stored(dir, protection).Add("mine", "ws://m:1/attach", null, AuditActor.System).ClientId);
     }
 
     [Fact]
     public void ATokenTheKeysCanNoLongerRead_IsDroppedNotFatal()
     {
         using var dir = new TempDir();
-        Stored(dir, new EphemeralDataProtectionProvider()).Add("mine", "ws://m:1/attach", "s3cret");
+        Stored(dir, new EphemeralDataProtectionProvider()).Add("mine", "ws://m:1/attach", "s3cret", AuditActor.System);
 
         var restored = Stored(dir, new EphemeralDataProtectionProvider()).Connections.Single();
 
@@ -128,7 +129,7 @@ public sealed class DaemonServiceTests
         var protection = new EphemeralDataProtectionProvider();
         var first = Stored(dir, protection);
 
-        first.SetUsers(first.Add("mine", "ws://m:1/attach", null), ["alice", " bob ", "ALICE", ""]);
+        first.SetUsers(first.Add("mine", "ws://m:1/attach", null, AuditActor.System), ["alice", " bob ", "ALICE", ""], AuditActor.System);
 
         Assert.Equal(["alice", "bob"], Stored(dir, protection).Connections.Single().Endpoint.Users);
     }
@@ -138,7 +139,7 @@ public sealed class DaemonServiceTests
     {
         var service = Service(new DaemonEndpoint { Name = "ci", Url = "ws://ci:1/attach" });
 
-        Assert.Throws<InvalidOperationException>(() => service.SetUsers(service.Connections.Single(), ["alice"]));
+        Assert.Throws<InvalidOperationException>(() => service.SetUsers(service.Connections.Single(), ["alice"], AuditActor.System));
     }
 
     private static fuseraft.Web.Services.Users.WebUser User(string name, bool admin = false) =>
@@ -155,5 +156,29 @@ public sealed class DaemonServiceTests
         public string File(string name) => Path.Combine(_path, name);
 
         public void Dispose() => Directory.Delete(_path, recursive: true);
+    }
+
+    [Fact]
+    public async Task Changes_to_daemons_are_recorded_and_the_token_never_is()
+    {
+        var dir = Directory.CreateTempSubdirectory("fw-daemon-audit").FullName;
+        try
+        {
+            var audit   = new ServerAudit(Path.Combine(dir, "audit.jsonl"));
+            var service = new DaemonService([], new HitlBroker(), () => throw new InvalidOperationException("no transport"), audit: audit);
+            var by      = new AuditActor("a1", "root", "web");
+
+            var added = service.Add("build", "wss://build.example.com:7777/attach?t=MARKER-query", "MARKER-token", by);
+            service.SetUsers(added, ["bob"], by);
+            service.SetUsers(added, [], by);
+            await service.RemoveAsync(added.Id, by);
+
+            var entries = audit.Read();
+            Assert.Equal(["daemonAdded", "daemonUsersChanged", "daemonUsersChanged", "daemonRemoved"], entries.Select(e => e.Event));
+            Assert.Equal("build.example.com:7777, with a token", entries[0].Detail);
+            Assert.Equal(["bob", "admins only"], entries.Skip(1).Take(2).Select(e => e.Detail));
+            Assert.DoesNotContain("MARKER", File.ReadAllText(audit.Path));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 }

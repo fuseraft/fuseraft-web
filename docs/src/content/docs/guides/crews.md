@@ -94,10 +94,14 @@ server should use a data directory at a time.
 
 ## Who changed what
 
-The audit log of each bot records its wakes, answers and file changes, naming the member who acted. Each crew card's
+The audit log of each bot records its wakes, answers and file changes, naming the member who acted. An owner's
+**Audit log** button on the crew card shows the crew's changes and every one of its bots' logs together, each
+log checked, with the same filters as the admins' [Audit page](/fuseraft-web/guides/audit/#the-audit-page). Each crew card's
 **Recent changes** lists what changed the crew itself: the crew created or removed, members added, removed or given a
-new role, the model set (never its key), and bots removed, each with who did it and when. They're kept in
-`crews/<id>/changes.jsonl`; members and admins see them.
+new role, the model set (never its key), and bots removed, each with who did it and when. They're kept in the
+server's [audit log](/fuseraft-web/guides/audit/), with the address each came from; members and admins
+see them. A crew's older changes, from before there was an audit log, stay in `crews/<id>/changes.jsonl` and are listed
+with the rest.
 
 As on the Bots page, this server keeps the last head of each crew bot's audit log it has seen, so a log edited, cut short
 or rewritten shows as a red warning.

@@ -121,11 +121,11 @@ else
                         }
                         @if (IsAdmin && c.State != DaemonState.Disconnected)
                         {
-                            <button class="btn btn-sm" @onclick="() => DaemonService.DisconnectAsync(c)">Disconnect</button>
+                            <button class="btn btn-sm" @onclick="() => DaemonService.DisconnectAsync(c, Current.Actor)">Disconnect</button>
                         }
                         @if (IsAdmin && !c.Configured)
                         {
-                            <button class="btn btn-sm btn-danger" @onclick="() => DaemonService.RemoveAsync(c.Id)">Remove</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DaemonService.RemoveAsync(c.Id, Current.Actor)">Remove</button>
                         }
                     </td>
                 </tr>
@@ -291,7 +291,7 @@ else
             return;
         }
         _usersError = null;
-        DaemonService.SetUsers(d, names);
+        DaemonService.SetUsers(d, names, Current.Actor);
     }
 
     private void Refresh()
@@ -323,18 +323,18 @@ else
             _addError = problem;
             return;
         }
-        var connection = DaemonService.Add(_addName, _addUrl, _addToken, _addPin);
+        var connection = DaemonService.Add(_addName, _addUrl, _addToken, Current.Actor, _addPin);
         _addToken = string.Empty;
         _showAdd  = false;
         Select(connection.Id);
-        await DaemonService.ConnectAsync(connection);
+        await DaemonService.ConnectAsync(connection, Current.Actor);
     }
 
     private async Task ConnectAsync(DaemonConnection c)
     {
         if (!IsAdmin) return;
         Select(c.Id);
-        await DaemonService.ConnectAsync(c);
+        await DaemonService.ConnectAsync(c, Current.Actor);
     }
 
     private async Task DispatchAsync(DaemonConnection d)

@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
 using fuseraft.Web.Models;
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Services.Cli;
 
 namespace fuseraft.Web.Services;
 
 /// <summary>One user's fuseraft settings (<c>fuseraft settings</c>), read and changed through the CLI, which checks every value.</summary>
-public sealed class SettingsService(FuseraftCli cli)
+public sealed class SettingsService(FuseraftCli cli, ServerAudit? audit = null)
 {
     /// <summary>The first fuseraft whose <c>settings</c> commands take <c>--json</c>.</summary>
     public static readonly Version MinimumVersion = new(1, 23, 0);
@@ -68,7 +69,7 @@ public sealed class SettingsService(FuseraftCli cli)
     }
 
     /// <summary>Saves <paramref name="value"/> (<c>""</c> to reset) and returns the setting as saved; a rejected value throws with the CLI's reason.</summary>
-    public async Task<WireSetting> SetAsync(string key, string value)
+    public async Task<WireSetting> SetAsync(string key, string value, AuditActor by)
     {
         if (Hidden.Contains(key))
             throw new FuseraftCliException($"{key} isn't set here.");
@@ -76,8 +77,16 @@ public sealed class SettingsService(FuseraftCli cli)
         await gate.WaitAsync();
         try
         {
-            return await cli.ItemAsync<WireSetting>("settings", "set", key, value, "--json");
+            var saved = await cli.ItemAsync<WireSetting>("settings", "set", key, value, "--json");
+            audit?.Record(AuditEvents.Settings, AuditEvents.SettingChanged, by, key, Describe(saved, value));
+            return saved;
         }
         finally { gate.Release(); }
     }
+
+    // Free text can hold anything, a header's token included, so only values of a fixed shape are written down.
+    private static string Describe(WireSetting saved, string value) =>
+        value.Length == 0                                               ? "reset to its default" :
+        saved.Kind is "bool" or "integer" or "number" or "choice"        ? $"to {saved.Value}" :
+                                                                          "changed";
 }

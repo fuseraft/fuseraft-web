@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using fuseraft.Web.Models;
@@ -52,7 +53,7 @@ public sealed class EmailNotifierTests : IAsyncLifetime
     private WebUser WithEmail(string name, string email)
     {
         var user = _accounts.Add(name);
-        _accounts.Store.Update(user.Id, u => u.Email = email);
+        _accounts.Store.Update(user.Id, u => u.Email = email, AuditActor.System);
         return _accounts.Store.Find(user.Id)!;
     }
 
@@ -93,7 +94,7 @@ public sealed class EmailNotifierTests : IAsyncLifetime
     public async Task OnlyThoseWhoWantIt_AreEmailed()
     {
         var carol = WithEmail("carol", "carol@example.com");
-        _accounts.Store.Update(carol.Id, u => u.EmailChoices.Results = false);
+        _accounts.Store.Update(carol.Id, u => u.EmailChoices.Results = false, AuditActor.System);
         _accounts.Add("dave"); // no address
         var chat = new ActiveReplSession { OwnerId = _bob.Id };
         chat.Messages.Add(new ReplMessage("assistant", "hi", [], DateTimeOffset.UtcNow));

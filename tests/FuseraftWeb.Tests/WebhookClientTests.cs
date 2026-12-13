@@ -84,6 +84,78 @@ public sealed class WebhookClientTests
         Assert.Contains("private network", delivery.Error);
         Assert.True(retry);
     }
+
+    [Fact]
+    public async Task Headers_AreSent_ButNeverOverTheSignature()
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK);
+        using var client = new WebhookClient(handler, new WebhookOptions());
+        var hook = new Webhook { OwnerId = "b", Url = "https://splunk.example.com/services/collector/raw" };
+
+        await client.SendAsync(hook, "whsec_AAAA", Failed, null, default,
+            [new("Authorization", "Splunk MARKER-TOKEN"), new("webhook-signature", "forged"), new("X-Team", "ops")]);
+
+        var request = Assert.Single(handler.Requests).Request;
+        Assert.Equal("Splunk MARKER-TOKEN", request.Headers.GetValues("Authorization").Single());
+        Assert.Equal("ops", request.Headers.GetValues("X-Team").Single());
+        Assert.StartsWith("v1,", request.Headers.GetValues("webhook-signature").Single());
+    }
+
+    [Fact]
+    public async Task JsonLines_PostsEachAuditLineAsWritten_OnePerLine()
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK);
+        using var client = new WebhookClient(handler, new WebhookOptions());
+        var hook = new Webhook { OwnerId = "b", Url = "https://splunk.example.com/raw", Format = WebhookFormat.JsonLines };
+        string[] lines = ["""{"seq":7,"a":1}""", """{"seq":8,"b":"x y"}"""];
+
+        await client.SendLinesAsync(hook, "whsec_AAAA", [], 7, 8, lines, default);
+
+        var (request, body) = Assert.Single(handler.Requests);
+        Assert.Equal(string.Join("\n", lines) + "\n", body);
+        Assert.Equal("application/x-ndjson", request.Content!.Headers.ContentType!.MediaType);
+        Assert.Equal("audit-7-8", request.Headers.GetValues("webhook-id").Single());
+    }
+
+    [Fact]
+    public async Task Json_WrapsAuditLinesInAMessage_KeepingThemAsWritten()
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK);
+        using var client = new WebhookClient(handler, new WebhookOptions());
+        var hook = new Webhook { OwnerId = "b", Url = "https://h.example.com/x" };
+
+        await client.SendLinesAsync(hook, "whsec_AAAA", [], 7, 7, ["""{"seq":7,"a":"<b>"}"""], default);
+
+        using var doc = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        Assert.Equal("audit.lines", doc.RootElement.GetProperty("type").GetString());
+        Assert.Equal("""{"seq":7,"a":"<b>"}""", doc.RootElement.GetProperty("data").GetProperty("lines")[0].GetString());
+    }
+
+    [Fact]
+    public void JsonLines_SendsANotificationAsOneLine()
+    {
+        var body = WebhookClient.Payload(WebhookFormat.JsonLines, Failed, null);
+
+        Assert.EndsWith("\n", body);
+        Assert.Single(body.TrimEnd('\n').Split('\n'));
+        Assert.Equal("job.failed", JsonDocument.Parse(body).RootElement.GetProperty("type").GetString());
+    }
+
+    [Theory]
+    [InlineData("Authorization", "Splunk abc", null)]
+    [InlineData("X-Api-Key", "k", null)]
+    [InlineData("Host", "evil.example.com", "set by the server")]
+    [InlineData("content-length", "1", "set by the server")]
+    [InlineData("Webhook-Signature", "v1,x", "set by the server")]
+    [InlineData("Bad Name", "v", "isn't a header name")]
+    [InlineData("X-A", "one\r\nX-B: two", "line breaks")]
+    [InlineData("X-A", "", "a value")]
+    public void Headers_ThatWouldBreakTheRequest_AreRefused(string name, string value, string? problem)
+    {
+        var found = WebhookHeaders.Problem(name, value);
+        if (problem is null) Assert.Null(found);
+        else Assert.Contains(problem, found);
+    }
 }
 
 internal sealed class FakeHandler(params HttpStatusCode[] statuses) : HttpMessageHandler

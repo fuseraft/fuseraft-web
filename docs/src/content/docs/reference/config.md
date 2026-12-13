@@ -20,6 +20,14 @@ secrets in the environment rather than the file.
 | `Fuseraft:UnsandboxedCrews` | `false` | Run shared crews' bots with the sandbox off. They get none of the server's environment but can read what its account can. See [Where a crew runs](/fuseraft-web/guides/crews/#where-a-crew-runs) |
 | `Fuseraft:KeyCertificate` | | A `.pfx` with an RSA key that encrypts the data-protection keys. See [What to back up](/fuseraft-web/deploy/backups/) |
 | `Fuseraft:PublicUrl` | | The address people reach the server at, such as `https://fuseraft.example.com`, for links in emails and webhooks |
+| `Fuseraft:Audit:RecordAddresses` | `true` | Record the address each sign-in and change came from in the [audit log](/fuseraft-web/guides/audit/). They help an investigation, but they're personal data |
+| `Fuseraft:Audit:RotateMb` | `50` | Start a new file of the audit log once `audit.jsonl` is this many megabytes; `0` keeps one file. See [Log files](/fuseraft-web/guides/audit/#log-files) |
+| `Fuseraft:Audit:Directory` | | Keep the server's audit log here instead of the data directory, for a log forwarder. See [Reading the files](/fuseraft-web/guides/audit/#reading-the-files) |
+| `Fuseraft:Audit:GroupReadable` | `false` | Make the audit log's files readable by the server account's group (mode 640). Needs `Fuseraft:Audit:Directory` |
+| `Fuseraft:Audit:CheckpointMinutes` | `60` | How often the audit logs' heads go to admins' webhooks with audit checkpoints on, when a log changed. `0` turns them off. See [Keeping a copy off the server](/fuseraft-web/guides/audit/#keeping-a-copy-off-the-server) |
+| `Fuseraft:Audit:CheckpointEmail` | | Addresses, comma-separated, emailed the audit logs' heads. Needs [email](#email) |
+| `Fuseraft:Audit:CheckpointEmailMinutes` | `1440` | How often the heads are emailed, when a log changed |
+| `Fuseraft:Audit:Forward` | | `stdout` to also print every line of the server's audit log to standard output, as written. Any other value stops the server from starting |
 | `ASPNETCORE_URLS` | `http://localhost:5000` | Where to listen |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `false` | Trust `X-Forwarded-*` from a [reverse proxy](/fuseraft-web/deploy/reverse-proxy/). Only set it behind one |
 

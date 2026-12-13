@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using fuseraft.Web.Services.Audit;
 
 namespace fuseraft.Web.Services.Users;
 
@@ -23,9 +24,9 @@ public static class UsersCommand
             .AddJsonFile("appsettings.json", optional: true)
             .AddEnvironmentVariables()
             .Build();
-        var store = new UserStore(
-            Options.Create(config.GetSection("Fuseraft").Get<WebOptions>() ?? new WebOptions()),
-            Options.Create(config.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions()));
+        var web   = config.GetSection("Fuseraft").Get<WebOptions>() ?? new WebOptions();
+        var store = new UserStore(Options.Create(web),
+            Options.Create(config.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions()), ServerAudit.For(web));
         try
         {
             return Execute(store, args, Console.Out);
@@ -40,6 +41,7 @@ public static class UsersCommand
     internal static int Execute(UserStore store, string[] args, TextWriter output, Func<string, string>? readPassword = null)
     {
         readPassword ??= ReadPassword;
+        var by = AuditActor.Shell;
         WebUser Named(string name) => store.FindByName(name) ?? throw new ArgumentException($"No account named '{name}'.");
 
         switch (args)
@@ -51,27 +53,27 @@ public static class UsersCommand
                 return 0;
 
             case ["add", var name, .. var rest] when rest is [] or ["--admin"]:
-                var user = store.Create(name, NewPassword(readPassword), isAdmin: rest is ["--admin"]);
+                var user = store.Create(name, NewPassword(readPassword), isAdmin: rest is ["--admin"], by);
                 output.WriteLine($"Created {(user.IsAdmin ? "admin" : "user")} '{user.UserName}'.");
                 return 0;
 
             case ["passwd", var name]:
-                store.SetPassword(Named(name).Id, NewPassword(readPassword));
+                store.SetPassword(Named(name).Id, NewPassword(readPassword), by);
                 output.WriteLine($"Changed the password of '{name}' and ended its sign-ins.");
                 return 0;
 
             case ["admin", var name, var state] when state is "on" or "off":
-                store.Update(Named(name).Id, u => u.IsAdmin = state == "on");
+                store.Update(Named(name).Id, u => u.IsAdmin = state == "on", by);
                 output.WriteLine($"'{name}' is {(state == "on" ? "now" : "no longer")} an admin.");
                 return 0;
 
             case [var verb, var name] when verb is "disable" or "enable":
-                store.Update(Named(name).Id, u => u.Disabled = verb == "disable", signOut: verb == "disable");
+                store.Update(Named(name).Id, u => u.Disabled = verb == "disable", by, signOut: verb == "disable");
                 output.WriteLine($"{(verb == "disable" ? "Disabled" : "Enabled")} '{name}'.");
                 return 0;
 
             case ["remove", var name]:
-                store.Delete(Named(name).Id);
+                store.Delete(Named(name).Id, by);
                 output.WriteLine($"Removed '{name}'. Its fuseraft home was left on disk.");
                 return 0;
 

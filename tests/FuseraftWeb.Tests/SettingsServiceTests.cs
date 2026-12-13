@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Services;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services.Cli;
@@ -34,7 +35,7 @@ public sealed class SettingsServiceTests
         cli.Responses["settings set sampling.temperature 0.4 --json"] =
             """{"protocolVersion":1,"item":{"key":"sampling.temperature","kind":"number","description":"d","value":"0.4","default":null,"min":0,"max":2,"choices":null,"clearable":true}}""";
 
-        var saved = await new SettingsService(cli).SetAsync("sampling.temperature", "0.4");
+        var saved = await new SettingsService(cli).SetAsync("sampling.temperature", "0.4", AuditActor.System);
 
         Assert.Equal("0.4", saved.Value);
     }
@@ -46,7 +47,7 @@ public sealed class SettingsServiceTests
         cli.Responses["settings set sampling.temperature 3 --json"] =
             """{"protocolVersion":1,"error":"Expected a number from 0 to 2, got '3'."}""";
 
-        var ex = await Assert.ThrowsAsync<FuseraftCliException>(() => new SettingsService(cli).SetAsync("sampling.temperature", "3"));
+        var ex = await Assert.ThrowsAsync<FuseraftCliException>(() => new SettingsService(cli).SetAsync("sampling.temperature", "3", AuditActor.System));
 
         Assert.Contains("from 0 to 2", ex.Message);
     }
@@ -56,7 +57,7 @@ public sealed class SettingsServiceTests
     {
         var cli = new FakeCli();
 
-        await Assert.ThrowsAsync<FuseraftCliException>(() => new SettingsService(cli).SetAsync("provider.modelId", "x"));
+        await Assert.ThrowsAsync<FuseraftCliException>(() => new SettingsService(cli).SetAsync("provider.modelId", "x", AuditActor.System));
 
         Assert.Empty(cli.Queries);
     }
@@ -112,5 +113,32 @@ public sealed class SettingsServiceTests
         var c = Assert.Single((await new SettingsService(cli).ListToolsAsync())!);
         Assert.Equal("docs", c.Label);
         Assert.Null(c.Tools);
+    }
+
+    [Fact]
+    public async Task A_change_is_recorded_with_its_value_only_when_the_value_has_a_fixed_shape()
+    {
+        var dir = Directory.CreateTempSubdirectory("fw-settings-audit").FullName;
+        try
+        {
+            var audit = new ServerAudit(Path.Combine(dir, "audit.jsonl"));
+            var cli = new FakeCli();
+            cli.Responses["settings set sampling.temperature 0.4 --json"] =
+                """{"protocolVersion":1,"item":{"key":"sampling.temperature","kind":"number","description":"d","value":"0.4","clearable":true}}""";
+            cli.Responses["settings set provider.headers X-Token=MARKER-header --json"] =
+                """{"protocolVersion":1,"item":{"key":"provider.headers","kind":"text","description":"d","value":"X-Token=MARKER-header","clearable":true}}""";
+            cli.Responses["settings set sampling.temperature  --json"] =
+                """{"protocolVersion":1,"item":{"key":"sampling.temperature","kind":"number","description":"d","value":null,"clearable":true}}""";
+            var settings = new SettingsService(cli, audit);
+
+            await settings.SetAsync("sampling.temperature", "0.4", AuditActor.System);
+            await settings.SetAsync("provider.headers", "X-Token=MARKER-header", AuditActor.System);
+            await settings.SetAsync("sampling.temperature", "", AuditActor.System);
+
+            Assert.Equal(["to 0.4", "changed", "reset to its default"], audit.Read().Select(e => e.Detail));
+            Assert.All(audit.Read(), e => Assert.Equal(AuditEvents.SettingChanged, e.Event));
+            Assert.DoesNotContain("MARKER", File.ReadAllText(audit.Path));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 }

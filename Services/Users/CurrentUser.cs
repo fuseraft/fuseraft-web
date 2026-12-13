@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
+using fuseraft.Web.Services.Audit;
 
 namespace fuseraft.Web.Services.Users;
 
@@ -10,6 +11,10 @@ public sealed class CurrentUser(AuthenticationStateProvider auth, IHttpContextAc
 {
     private WebUser? _user;
     private string?  _stamp;
+    private string?  _address;
+
+    /// <summary>The signed-in account, as the audit log names it, with the address this circuit or request came from.</summary>
+    public AuditActor Actor => AuditActor.Of(User, "web", _address ??= AuditActor.AddressOf(http.HttpContext));
 
     /// <summary>
     /// The signed-in account. Every page requires one, so its absence is a bug, not a state to handle. A circuit

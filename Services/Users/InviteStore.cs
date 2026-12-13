@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using fuseraft.Web.Services.Audit;
 
 namespace fuseraft.Web.Services.Users;
 
@@ -35,10 +36,12 @@ public sealed class InviteStore
     private readonly Lock _lock = new();
     private readonly string _path;
     private readonly List<Invite> _invites;
+    private readonly ServerAudit _audit;
 
-    public InviteStore(string path)
+    public InviteStore(string path, ServerAudit audit)
     {
         _path    = path;
+        _audit   = audit;
         _invites = File.Exists(path) ? JsonSerializer.Deserialize<List<Invite>>(File.ReadAllText(path), JsonOpts) ?? [] : [];
     }
 
@@ -53,7 +56,7 @@ public sealed class InviteStore
     }
 
     /// <summary>A new invite and its code, which isn't kept and can't be shown again.</summary>
-    public (Invite Invite, string Code) Create(int maxUses, TimeSpan? lifetime, string? note, string? createdBy)
+    public (Invite Invite, string Code) Create(int maxUses, TimeSpan? lifetime, string? note, AuditActor by)
     {
         if (maxUses is < 1 or > 1000) throw new ArgumentException("An invite can be used 1 to 1000 times.");
         var code   = NewCode();
@@ -64,7 +67,7 @@ public sealed class InviteStore
             Note      = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
             MaxUses   = maxUses,
             Expires   = lifetime is { } l ? Now() + l : null,
-            CreatedBy = createdBy,
+            CreatedBy = by.Name,
             Created   = Now(),
         };
         lock (_lock)
@@ -72,6 +75,9 @@ public sealed class InviteStore
             _invites.Add(invite);
             Persist();
         }
+        var expires = invite.Expires is { } e ? $"expires {e:u}" : "never expires";
+        _audit.Record(AuditEvents.Invite, AuditEvents.InviteCreated, by, invite.Id,
+            $"{maxUses} use{(maxUses == 1 ? "" : "s")}, {expires}{(invite.Note is { } n ? $", note: {n}" : "")}");
         Changed?.Invoke();
         return (invite, code);
     }
@@ -86,28 +92,32 @@ public sealed class InviteStore
     /// Makes an account with <paramref name="create"/> and counts the use, all while holding the code, so a code meant
     /// for one person can't be used twice at once. Throws <see cref="ArgumentException"/> when the code isn't good.
     /// </summary>
-    public WebUser Redeem(string? code, Func<WebUser> create)
+    /// <param name="create">Makes the account, given the invite's id to say how it was made.</param>
+    public WebUser Redeem(string? code, Func<string, WebUser> create, AuditActor by)
     {
         WebUser user;
+        Invite invite;
         lock (_lock)
         {
-            var invite = Find(code) ?? throw new ArgumentException("That invite code is wrong, used up or expired.");
-            user = create();
+            invite = Find(code) ?? throw new ArgumentException("That invite code is wrong, used up or expired.");
+            user = create(invite.Id);
             invite.Uses++;
             invite.UsedBy.Add(user.UserName);
             Persist();
         }
+        _audit.Record(AuditEvents.Invite, AuditEvents.InviteRedeemed, by, invite.Id, $"by {user.UserName}, use {invite.Uses} of {invite.MaxUses}");
         Changed?.Invoke();
         return user;
     }
 
-    public void Revoke(string id)
+    public void Revoke(string id, AuditActor by)
     {
         lock (_lock)
         {
             if (_invites.RemoveAll(i => i.Id == id) == 0) return;
             Persist();
         }
+        _audit.Record(AuditEvents.Invite, AuditEvents.InviteRevoked, by, id);
         Changed?.Invoke();
     }
 

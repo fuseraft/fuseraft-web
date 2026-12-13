@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -10,7 +11,7 @@ public sealed record CrewChange(DateTimeOffset At, string By, string Change);
 /// The shared crews, in <c>&lt;data&gt;/crews.json</c> (mode 600), each with its own folder beside it: its fuseraft home
 /// and its model profile. Reread when the file changes, so a member removed is refused at their next action.
 /// </summary>
-public sealed partial class CrewStore(string dataDirectory, ILogger<CrewStore>? logger = null)
+public sealed partial class CrewStore(string dataDirectory, ServerAudit audit, ILogger<CrewStore>? logger = null)
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -113,38 +114,44 @@ public sealed partial class CrewStore(string dataDirectory, ILogger<CrewStore>? 
         Changed?.Invoke();
     }
 
-    /// <summary>Notes a change to a crew in its <c>changes.jsonl</c>: who made it, what it was, and when.</summary>
-    public void Record(string crewId, string by, string change)
+    /// <summary>Notes a change to a crew in the server's audit log: who made it, what it was, and when.</summary>
+    public void Record(string crewId, AuditActor by, string evt, string change)
     {
-        var entry = new CrewChange(DateTimeOffset.UtcNow, by, change);
-        lock (_lock)
-        {
-            Directory.CreateDirectory(Folder(crewId));
-            var path  = ChangesPath(crewId);
-            var isNew = !File.Exists(path);
-            File.AppendAllText(path, JsonSerializer.Serialize(entry, Line) + "\n");
-            if (isNew && !OperatingSystem.IsWindows())
-                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-        logger?.LogInformation("Crew {Crew}: {By} {Change}", crewId, by, change);
+        audit.Record(AuditEvents.Crew, evt, by, Find(crewId)?.Name ?? crewId, change, scope: Scope(crewId));
+        logger?.LogInformation("Crew {Crew}: {By} {Change}", crewId, by.Name, change);
     }
 
-    /// <summary>The last <paramref name="count"/> changes to a crew, newest first.</summary>
+    /// <summary>The audit log's scope for a crew's entries.</summary>
+    public static string Scope(string crewId) => $"crew:{crewId}";
+
+    /// <summary>
+    /// The last <paramref name="count"/> changes to a crew, newest first: from the audit log, and from the crew's
+    /// <c>changes.jsonl</c>, where they were kept before there was one, which is read but no longer written.
+    /// </summary>
     public IReadOnlyList<CrewChange> Changes(string crewId, int count = 20)
     {
+        var length = audit.Length;
+        if (_changes.TryGetValue((crewId, count), out var cached) && cached.Length == length) return cached.Changes;
+        var scope = Scope(crewId);
+        var logged = audit.Recent(count, e => e.Scope == scope).Select(e => new CrewChange(e.At, e.Actor ?? "", e.Detail ?? e.Event));
         var path = ChangesPath(crewId);
+        var older = new List<CrewChange>();
         lock (_lock)
         {
-            if (!File.Exists(path)) return [];
-            var changes = new List<CrewChange>();
-            foreach (var line in File.ReadLines(path).Reverse().Take(count))
-            {
-                try { if (JsonSerializer.Deserialize<CrewChange>(line, Line) is { } c) changes.Add(c); }
-                catch (JsonException) { /* a line cut short by a crash */ }
-            }
-            return changes;
+            if (File.Exists(path))
+                foreach (var line in File.ReadLines(path).Reverse().Take(count))
+                {
+                    try { if (JsonSerializer.Deserialize<CrewChange>(line, Line) is { } c) older.Add(c); }
+                    catch (JsonException) { /* a line cut short by a crash */ }
+                }
         }
+        IReadOnlyList<CrewChange> changes = [.. logged.Concat(older).OrderByDescending(c => c.At).Take(count)];
+        _changes[(crewId, count)] = (length, changes);
+        return changes;
     }
+
+    // Each page render asks; a crew with few changes would otherwise read the whole log every time.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), (long Length, IReadOnlyList<CrewChange> Changes)> _changes = new();
 
     private string ChangesPath(string crewId) => Path.Combine(Folder(crewId), "changes.jsonl");
 

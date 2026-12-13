@@ -26,6 +26,7 @@ export default defineConfig({
 					label: 'Guides',
 					items: [
 						'guides/accounts',
+						'guides/audit',
 						'guides/single-sign-on',
 						'guides/sessions',
 						'guides/chat',

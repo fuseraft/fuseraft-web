@@ -1,0 +1,63 @@
+@inject fuseraft.Web.Services.AuditWitness Witness
+
+@* One bot's audit log and its check: the Bots page's log view and its daemon dialog. *@
+<div>
+    <h3>Audit log</h3>
+    @if (Check.Intact)
+    {
+        <p class="muted small" title="Each line carries the SHA-256 of the one before it. This server keeps the last head it saw, so a log cut short or rewritten since shows too.">
+            ✓ @Check.Lines @(Check.Lines == 1 ? "line" : "lines"), unchanged since this server last looked@(Check.Head is { } h ? $" (head {AuditChain.Short(h)})" : "").
+        </p>
+    }
+    else
+    {
+        <div class="error-banner">
+            The audit log was edited: @Check.Problem
+            @if (WitnessKey is not null && AuditChain.CanTrust(Check.Problem))
+            {
+                <button class="btn btn-sm" title="For a log you've looked at and accept, such as a bot that was removed and made again. Later checks start from this log."
+                        @onclick="Trust">Trust this log from now on</button>
+            }
+        </div>
+    }
+    @if (Audit.Entries.Count == 0) { <p class="muted">Nothing logged yet.</p> }
+    <div class="bot-audit">
+        @foreach (var e in Audit.Entries.AsEnumerable().Reverse())
+        {
+            <div class="bot-audit-line">
+                <span class="muted small nowrap">@e.At.ToLocalTime().ToString("d MMM HH:mm:ss")</span>
+                <span class="status-badge @BotAuditText.BadgeClass(e.Event)">@e.Event</span>
+                <Markdown Text="@BotAuditText.Describe(e)" />
+                @if (e.Rule is { Length: > 0 } rule) { <span class="muted small">@rule</span> }
+                @if (e.By is { Length: > 0 } by) { <span class="muted small">by @by</span> }
+                @if (e.Where is { Length: > 0 } where) { <span class="muted small">@where</span> }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WireBotAudit Audit { get; set; } = new();
+    /// <summary>Where this server keeps the log's head; without one, a replaced log can't be trusted from here.</summary>
+    [Parameter] public string? WitnessKey { get; set; }
+
+    private WireBotAudit? _for;
+    private bool _trusted;
+
+    private WireBotAuditCheck Check => _trusted ? Audit.Check with { Intact = true, Problem = null } : Audit.Check;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_for, Audit)) return;
+        _for = Audit;
+        _trusted = false;
+    }
+
+    private void Trust()
+    {
+        if (WitnessKey is null) return;
+        Witness.Forget(WitnessKey);
+        Witness.Saw(WitnessKey, Audit.Check with { Intact = true, Problem = null });
+        _trusted = true;
+    }
+}

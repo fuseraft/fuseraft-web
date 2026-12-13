@@ -1,0 +1,148 @@
+@page "/audit"
+@attribute [Authorize(Roles = UserClaims.AdminRole)]
+@inject ServerAudit Log
+@inject NavigationManager Nav
+@inject AuditSources Sources
+@inject AuditCheckpoints Checkpoints
+@inject IOptions<WebOptions> Web
+@using Microsoft.Extensions.Options
+
+<PageTitle>Audit — Fuseraft</PageTitle>
+
+<div class="page-header">
+    <h1>Audit log</h1>
+    <p class="muted">Sign-ins and what people change on this server, with who did it and from where. Every bot's log is here
+        too, with what its rules allowed, asked about or refused and who answered.</p>
+</div>
+
+@if (Log.FailedWrites > 0)
+{
+    <div class="error-banner">@Log.FailedWrites @(Log.FailedWrites == 1 ? "event" : "events") couldn't be written to the audit log since the server
+        started. See the server's log for why.</div>
+}
+
+@if (!Checkpoints.WebhooksOn && !Checkpoints.EmailOn && !Web.Value.Audit.ForwardsToStdout)
+{
+    <div class="warn-banner audit-anchors">Nothing off this server holds these logs' heads, so someone who can write its data folder
+        could rewrite a log without it showing. Turn on <a href="/webhooks">audit checkpoints</a> for a webhook, or set
+        <code>Fuseraft:Audit:CheckpointEmail</code>.@if (Checkpoints.EmailMisconfigured) {<text> Checkpoint addresses are set, but there's no SMTP server to send through.</text>}</div>
+}
+else
+{
+    <p class="muted small audit-anchors">
+        Kept off this server:
+        @if (Checkpoints.WebhooksOn)
+        {
+            <span>heads to webhooks @Sent(Checkpoints.LastWebhook, "webhook")</span>
+        }
+        @if (Checkpoints.EmailOn)
+        {
+            <span>heads by email @Sent(Checkpoints.LastEmail, "address")</span>
+        }
+        @if (Web.Value.Audit.ForwardsToStdout)
+        {
+            <span>every line of this server's log, printed to standard output</span>
+        }
+        @if (Checkpoints.EmailMisconfigured)
+        {
+            <span class="text-err">checkpoint addresses are set, but there's no SMTP server to send through</span>
+        }
+    </p>
+}
+
+@{ var segments = Log.Segments(); }
+@if (segments.Count > 0)
+{
+    <details class="audit-files">
+        <summary class="muted small">This server's log is in @(segments.Count + 1) files, @Size(Log.Length) in all</summary>
+        @if (_pruneError is not null) { <div class="error-banner">@_pruneError</div> }
+        <table class="data-table">
+            <thead><tr><th>File</th><th>Lines</th><th>Size</th><th></th></tr></thead>
+            <tbody>
+                @for (var i = 0; i < segments.Count; i++)
+                {
+                    var segment = segments[i];
+                    var last = i + 1 < segments.Count ? segments[i + 1].FirstSeq - 1 : (long?)null;
+                    <tr>
+                        <td class="mono small">@segment.Name</td>
+                        <td>@segment.FirstSeq–@(last?.ToString() ?? "")</td>
+                        <td>@Size(new FileInfo(segment.Path).Length)</td>
+                        <td>
+                            @if (_confirm == segment.Name)
+                            {
+                                <span class="small">Delete @(i == 0 ? "it" : $"it and the {i} older")? Export them first if you need them.</span>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Prune(segment)">Delete</button>
+                                <button class="btn btn-sm" @onclick="() => _confirm = null">Keep</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm" @onclick="() => _confirm = segment.Name">@(i == 0 ? "Delete" : "Delete this and older")</button>
+                            }
+                        </td>
+                    </tr>
+                }
+                <tr><td class="mono small">audit.jsonl</td><td>the newest</td><td>@Size(File.Exists(Log.Path) ? new FileInfo(Log.Path).Length : 0)</td><td></td></tr>
+            </tbody>
+        </table>
+        <p class="muted small">Deleting old files records which lines went and the last one's hash, so the rest still checks.</p>
+    </details>
+}
+
+<AuditLogView Sources="AllAsync" Query="_query" QueryChanged="Apply">
+    <Actions>
+        <span class="muted">Export @(_query.IsEmpty ? "everything" : "what's shown"):</span>
+        <a class="btn btn-sm" href="@ExportUrl("csv")" download>CSV</a>
+        <a class="btn btn-sm" href="@ExportUrl("jsonl")" download>JSONL</a>
+        <a class="btn btn-sm" href="@ExportUrl("zip")" download
+           title="Each log in full, as written, with a script that checks them. Only the Log filter applies.">The logs as written (zip)</a>
+    </Actions>
+</AuditLogView>
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")]     private string? FromParam     { get; set; }
+    [SupplyParameterFromQuery(Name = "to")]       private string? ToParam       { get; set; }
+    [SupplyParameterFromQuery(Name = "person")]   private string? PersonParam   { get; set; }
+    [SupplyParameterFromQuery(Name = "category")] private string? CategoryParam { get; set; }
+    [SupplyParameterFromQuery(Name = "event")]    private string? EventParam    { get; set; }
+    [SupplyParameterFromQuery(Name = "problems")] private string? ProblemsParam { get; set; }
+    [SupplyParameterFromQuery(Name = "q")]        private string? TextParam     { get; set; }
+    [SupplyParameterFromQuery(Name = "source")]   private string? SourceParam   { get; set; }
+
+    private AuditQuery _query = new();
+
+    protected override void OnParametersSet() =>
+        _query = AuditQuery.Parse(key => key switch
+        {
+            "from" => FromParam, "to" => ToParam, "person" => PersonParam, "category" => CategoryParam,
+            "event" => EventParam, "problems" => ProblemsParam, "q" => TextParam, "source" => SourceParam, _ => null,
+        });
+
+    private Task<IReadOnlyList<IAuditSource>> AllAsync(CancellationToken ct) => Sources.AllAsync(Current.User, ct);
+
+    private void Apply(AuditQuery query)
+    {
+        var qs = query.ToQueryString();
+        Nav.NavigateTo(qs.Length == 0 ? "/audit" : "/audit?" + qs, replace: true);
+    }
+
+    private string? _confirm, _pruneError;
+
+    private void Prune(AuditSegment segment)
+    {
+        _confirm = null;
+        _pruneError = Log.Prune(segment.Path, Current.Actor);
+    }
+
+    private static string Size(long bytes) =>
+        bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.#} MB" : bytes >= 1 << 10 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes} bytes";
+
+    private static string Sent(AuditCheckpointSent? last, string noun) =>
+        last is null ? "(none sent yet)"
+            : $"(last {last.At.ToLocalTime():MM/dd HH:mm} to {last.To} {noun}{(last.To == 1 ? "" : "s")}, the server's log at line {last.Lines})";
+
+    private string ExportUrl(string format)
+    {
+        var qs = _query.ToQueryString();
+        return $"/audit/export?format={format}" + (qs.Length == 0 ? "" : "&" + qs);
+    }
+}

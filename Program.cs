@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Options;
 using fuseraft.Web.Components;
 using fuseraft.Web.Services;
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Services.Cli;
 using fuseraft.Web.Services.Daemons;
 using fuseraft.Web.Services.Email;
@@ -93,8 +94,9 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });
 
+builder.Services.AddSingleton(sp => ServerAudit.For(web, sp.GetRequiredService<ILogger<ServerAudit>>()));
 builder.Services.AddSingleton<UserStore>();
-builder.Services.AddSingleton(_ => new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json")));
+builder.Services.AddSingleton(sp => new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json"), sp.GetRequiredService<ServerAudit>()));
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<WorkspaceAccess>();
 
@@ -111,7 +113,7 @@ builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddSingleton<EmailConfirmation>();
 builder.Services.AddHostedService<EmailNotifier>();
 builder.Services.AddSingleton(sp => new WebhookStore(Path.Combine(web.ResolvedDataDirectory, "webhooks.json"),
-    sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<WebhookStore>>()));
+    sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<WebhookStore>>(), sp.GetRequiredService<ServerAudit>()));
 builder.Services.AddSingleton<WebhookClient>();
 builder.Services.AddSingleton<WebhookNotifier>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WebhookNotifier>());
@@ -120,25 +122,34 @@ builder.Services.AddSingleton(sp => new DaemonStore(Path.Combine(web.ResolvedDat
 builder.Services.AddSingleton<DaemonService>();
 builder.Services.AddSingleton<fuseraft.Web.Services.Daemons.DaemonBots>();
 builder.Services.AddSingleton(_ => new fuseraft.Web.Services.AuditWitness(Path.Combine(web.ResolvedDataDirectory, "audit-heads.json")));
+builder.Services.AddSingleton<AuditSources>();
 builder.Services.AddSingleton(sp => new McpServerStore(Path.Combine(web.ResolvedDataDirectory, "mcp-servers.json"),
-    sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<McpServerStore>>()));
+    sp.GetRequiredService<IDataProtectionProvider>(), sp.GetRequiredService<ILogger<McpServerStore>>(), sp.GetRequiredService<ServerAudit>()));
 builder.Services.AddSingleton<McpProbe>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DaemonService>());
 builder.Services.AddSingleton(sp => new fuseraft.Web.Services.Crews.CrewStore(web.ResolvedDataDirectory,
-    sp.GetRequiredService<ILogger<fuseraft.Web.Services.Crews.CrewStore>>()));
+    sp.GetRequiredService<ServerAudit>(), sp.GetRequiredService<ILogger<fuseraft.Web.Services.Crews.CrewStore>>()));
 builder.Services.AddSingleton<fuseraft.Web.Services.Crews.CrewHost>();
 builder.Services.AddHostedService<fuseraft.Web.Services.Crews.CrewTicker>();
 builder.Services.AddScoped<fuseraft.Web.Services.Crews.CrewService>();
 builder.Services.AddSingleton<ScheduleTicker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduleTicker>());
 builder.Services.AddHostedService<RelayAdopter>();
+// Last, so they stop first: the final checkpoint still has the webhooks to go to.
+builder.Services.AddSingleton(sp => new AuditForwarder(sp.GetRequiredService<ServerAudit>(), web.Audit,
+    Path.Combine(web.ResolvedDataDirectory, "audit-forwarded"), Console.Out, sp.GetRequiredService<ILogger<AuditForwarder>>()));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AuditForwarder>());
+builder.Services.AddSingleton<AuditLineSender>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AuditLineSender>());
+builder.Services.AddSingleton<AuditCheckpoints>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AuditCheckpoints>());
 
 // These act on one user's fuseraft home, so each circuit gets its own, bound to the signed-in account.
 builder.Services.AddScoped(sp => new ContextService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
 builder.Services.AddScoped(sp => new BotService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
 builder.Services.AddScoped(sp => new MemoryService(UserCli(sp)));
-builder.Services.AddScoped(sp => new SettingsService(UserCli(sp)));
-builder.Services.AddScoped(sp => new ScheduleService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
+builder.Services.AddScoped(sp => new SettingsService(UserCli(sp), sp.GetRequiredService<ServerAudit>()));
+builder.Services.AddScoped(sp => new ScheduleService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>(), sp.GetRequiredService<ServerAudit>()));
 builder.Services.AddScoped<ConfigFiles>();
 builder.Services.AddScoped(sp => new ConfigService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
 builder.Services.AddScoped(sp => new OrchestrationTemplateService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
@@ -152,6 +163,12 @@ if (await app.Services.GetRequiredService<Sandbox>().CheckAsync() is { } sandbox
     Console.Error.WriteLine($"fuseraft-web: Fuseraft:Sandbox:Enabled is on, but {sandboxProblem}");
     return 1;
 }
+if (web.Audit.Problem() is { } auditProblem)
+{
+    Console.Error.WriteLine($"fuseraft-web: {auditProblem}");
+    return 1;
+}
+app.Services.GetRequiredService<ServerAudit>().ApplyFileModes();
 if (string.IsNullOrWhiteSpace(web.KeyCertificate) && !OperatingSystem.IsWindows())
     app.Logger.LogInformation("The data-protection keys in {Keys} aren't encrypted, so anyone who can read them can forge sign-ins " +
         "and decrypt saved daemon tokens; the directory is readable only by this user. Set Fuseraft:KeyCertificate to encrypt them.",
@@ -167,6 +184,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapAccountEndpoints();
+app.MapAuditEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
