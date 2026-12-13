@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
@@ -63,8 +64,8 @@ public sealed class DaemonBotsTests : IAsyncLifetime
     private async Task<(DaemonService Service, DaemonConnection Daemon)> ConnectAsync(string? token = Token)
     {
         var service = new DaemonService(Array.Empty<DaemonEndpoint>(), new HitlBroker(), () => new HelloTransport(_botsOnly));
-        var daemon  = service.Add("desktop", AttachUrl, token);
-        await service.ConnectAsync(daemon);
+        var daemon  = service.Add("desktop", AttachUrl, token, AuditActor.System);
+        await service.ConnectAsync(daemon, AuditActor.System);
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (daemon.State != DaemonState.Connected)
         {

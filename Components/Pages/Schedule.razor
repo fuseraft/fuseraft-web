@@ -121,7 +121,7 @@
 
         try
         {
-            await ScheduleService.AddJobAsync(_addName, _addCron, _addTask, _addConfig, _addDesc, _addWorkDir);
+            await ScheduleService.AddJobAsync(_addName, _addCron, _addTask, Current.Actor, _addConfig, _addDesc, _addWorkDir);
             SetAlert((_addName, _addAlert));
             _showAdd = false;
             (_addName, _addCron, _addTask, _addConfig, _addDesc, _addWorkDir, _addAlert) = ("", "", "", "", "", "", default);
@@ -133,8 +133,8 @@
 
     private void RemoveJob(string name) => _ = InvokeAsync(() => ChangeAsync(async () =>
     {
-        await ScheduleService.RemoveJobAsync(name);
-        Users.Update(Current.User.Id, u => u.ScheduleAlerts.Remove(name));
+        await ScheduleService.RemoveJobAsync(name, Current.Actor);
+        Users.Update(Current.User.Id, u => u.ScheduleAlerts.Remove(name), Current.Actor);
     }));
 
     private ScheduleAlert AlertFor(string name) => (Users.Find(Current.User.Id) ?? Current.User).AlertFor(name);
@@ -144,10 +144,10 @@
     {
         if (args.Alert == default) u.ScheduleAlerts.Remove(args.Name);
         else u.ScheduleAlerts[args.Name] = args.Alert;
-    });
+    }, Current.Actor);
 
     private void HandleToggle((string Name, bool Enabled) args) =>
-        _ = InvokeAsync(() => ChangeAsync(() => ScheduleService.SetEnabledAsync(args.Name, args.Enabled)));
+        _ = InvokeAsync(() => ChangeAsync(() => ScheduleService.SetEnabledAsync(args.Name, args.Enabled, Current.Actor)));
 
     private async Task ChangeAsync(Func<Task> change)
     {

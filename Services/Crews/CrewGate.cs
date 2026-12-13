@@ -1,4 +1,5 @@
 using fuseraft.Web.Models;
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Services.Users;
 
 namespace fuseraft.Web.Services.Crews;
@@ -7,7 +8,8 @@ namespace fuseraft.Web.Services.Crews;
 /// What one person may do with a shared crew's bots, checked by <see cref="BotService"/> on the server before each command,
 /// whatever the page shows. The role is read again every time, so a member removed or demoted is refused at once.
 /// </summary>
-public sealed class CrewGate(CrewStore crews, string crewId, Func<WebUser> user)
+/// <param name="actor">Who the server's audit log names, with their address; the person without one when not given.</param>
+public sealed class CrewGate(CrewStore crews, string crewId, Func<WebUser> user, Func<AuditActor>? actor = null)
 {
     public string CrewId => crewId;
 
@@ -60,7 +62,7 @@ public sealed class CrewGate(CrewStore crews, string crewId, Func<WebUser> user)
     }
 
     /// <summary>Notes a change to the crew's bots that fuseraft's own audit log doesn't name a person for.</summary>
-    public void Record(string change) => crews.Record(crewId, User.UserName, change);
+    public void Record(string evt, string change) => crews.Record(crewId, actor?.Invoke() ?? AuditActor.Of(User, "web"), evt, change);
 
     private static string Name(CrewRole role) => role.ToString().ToLowerInvariant();
 }

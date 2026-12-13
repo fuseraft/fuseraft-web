@@ -9,6 +9,7 @@
 @inject EmailConfirmation Confirmation
 @inject IEmailSender Sender
 @inject ILogger<Account> Logger
+@inject ServerAudit Audit
 @using Microsoft.Extensions.Options
 @using fuseraft.Web.Services.Email
 
@@ -192,6 +193,34 @@
     </div>
 }
 
+<h2 class="section-title">Recent activity</h2>
+<div class="card" style="max-width:720px">
+    <div class="card-body">
+        <p class="form-hint" style="margin-bottom:12px">Sign-ins to this account, sign-ins tried in its name, and changes to it, newest first. If you see one you
+            don't recognize, change your password and tell an admin.</p>
+        @if (_activity.Count == 0)
+        {
+            <p class="muted small">Nothing yet.</p>
+        }
+        else
+        {
+            <ul class="activity-list">
+                @foreach (var e in _activity)
+                {
+                    <li>
+                        <span class="mono small muted nowrap">@e.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</span>
+                        <span class="status-badge @(e.Outcome == "ok" ? "badge-muted" : "badge-err")">@AuditEvents.Label(e.Event)</span>
+                        @if (e.ActorId != Current.User.Id && e.Actor is { } who && who != "anonymous") { <span class="small">by @who</span> }
+                        @if (e.Via is { } via) { <span class="muted small">@AuditEvents.ViaLabel(via)</span> }
+                        @if (e.Address is { } address) { <span class="mono small muted">from @address</span> }
+                        @if (e.Outcome != "ok" && e.Detail is { } why) { <span class="small">@why</span> }
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</div>
+
 @code {
     private string _current = "", _new = "", _confirm = "";
     private string? _error, _message;
@@ -217,8 +246,11 @@
         var m => $"{m} minutes",
     };
 
+    private IReadOnlyList<ServerAuditEntry> _activity = [];
+
     protected override void OnInitialized()
     {
+        _activity = Audit.ActivityOf(Current.User.Id, Current.User.UserName);
         _emailMessage = EmailResult == "confirmed" ? "Your address is confirmed." : null;
         _emailError   = EmailResult == "invalid" ? "That link is used, expired or for another account. Send yourself a new one." : null;
     }
@@ -226,11 +258,11 @@
     private void SetAddress(string? address)
     {
         _emailError = null;
-        Users.Update(Me.Id, u => u.Email = address);
+        Users.Update(Me.Id, u => u.Email = address, Current.Actor);
         _emailMessage = address is null ? "You won't get notification emails." : $"Notifications now go to {address}.";
     }
 
-    private void SetChoice(Action<EmailChoices> change) => Users.Update(Me.Id, u => change(u.EmailChoices));
+    private void SetChoice(Action<EmailChoices> change) => Users.Update(Me.Id, u => change(u.EmailChoices), Current.Actor);
 
     private async Task SendConfirmationAsync()
     {
@@ -287,11 +319,11 @@
     {
         _error = _message = null;
         var user = Current.User;
-        if (user.PasswordHash is not null && !PasswordHashing.Verify(_current, user.PasswordHash)) { _error = "Your current password is wrong."; return; }
+        if (!Users.CheckCurrentPassword(user.Id, _current, Current.Actor)) { _error = "Your current password is wrong."; return; }
         if (_new != _confirm) { _error = "The new passwords don't match."; return; }
         try
         {
-            Users.SetPassword(user.Id, _new);
+            Users.SetPassword(user.Id, _new, Current.Actor);
             Nav.NavigateTo("/login", forceLoad: true);
         }
         catch (ArgumentException ex) { _error = ex.Message; }

@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services;
 using fuseraft.Web.Services.Users;
@@ -22,7 +23,7 @@ public sealed class ReplServiceTests : IDisposable
         await _profiles.For(bob).SaveAsync(new ModelProfile
         {
             Id = "p1", Name = "Local", ModelId = "llama3.1:8b", Provider = "ollama", Endpoint = "http://gpu-box:11434",
-        }, "sk-bob");
+        }, "sk-bob", AuditActor.System);
         _cli.Bridges.Enqueue(new FakeBridge().Send(Ready()));
         var repl = new ReplService(_profiles, _cli, _broker);
 
@@ -40,7 +41,7 @@ public sealed class ReplServiceTests : IDisposable
     public async Task A_bot_chat_runs_as_the_bot_in_its_own_session()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         _cli.Bridges.Enqueue(new FakeBridge().Send(Ready()));
         var repl = new ReplService(_profiles, _cli, _broker);
 
@@ -57,7 +58,7 @@ public sealed class ReplServiceTests : IDisposable
     public async Task A_bot_on_a_model_with_no_profile_says_so()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var repl = new ReplService(_profiles, _cli, _broker);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -80,7 +81,7 @@ public sealed class ReplServiceTests : IDisposable
     public async Task Chats_AreTheirOwnersOnly_EvenForAdmins()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge().Send(Ready());
         _cli.Bridges.Enqueue(bridge);
         var repl = new ReplService(_profiles, _cli, _broker);
@@ -100,7 +101,7 @@ public sealed class ReplServiceTests : IDisposable
     public async Task SwitchingSessions_FollowsTheNewSessionId()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge()
             .Send(Ready())
             .Send(new { type = "title", sessionId = "r2", title = "other chat", autoTitle = false })
@@ -122,7 +123,7 @@ public sealed class ReplServiceTests : IDisposable
         bridge.Send(new { type = "approval_request", kind = "shell_command", command = "npm test" });
         await Wait.UntilAsync(() => _broker.GetPending(bob).Count == 1, "the approval");
 
-        _broker.Respond(bob, _broker.GetPending(bob).Single().Id, true);
+        _broker.Respond(bob, AuditActor.System, _broker.GetPending(bob).Single().Id, true);
 
         await Wait.UntilAsync(() => repl.GetSession(bob, key)!.Messages.Any(m => m.Role == "system"), "the note");
         Assert.Equal("✓ Approved `npm test`", repl.GetSession(bob, key)!.Messages[^1].Text);
@@ -165,7 +166,7 @@ public sealed class ReplServiceTests : IDisposable
     private async Task<(ReplService Repl, WebUser Bob, string Key, FakeBridge Bridge)> ReplyInProgressAsync()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge().Send(Ready());
         _cli.Bridges.Enqueue(bridge);
         var repl = new ReplService(_profiles, _cli, _broker);
@@ -212,7 +213,7 @@ public sealed class ReplServiceTests : IDisposable
     public async Task ToolsChange_GoesQuietly_AndItsEndIsntAReply()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge().Send(Ready()).Send(Tools());
         _cli.Bridges.Enqueue(bridge);
         var repl = new ReplService(_profiles, _cli, _broker);
@@ -450,7 +451,7 @@ public sealed class ReplServiceTests : IDisposable
     public async Task StoppingTheServer_LeavesChatsOpen()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge().Send(Ready());
         _cli.Bridges.Enqueue(bridge);
         var repl = new ReplService(_profiles, _cli, _broker);
@@ -469,7 +470,7 @@ public sealed class ReplServiceTests : IDisposable
     private async Task<(ReplService Repl, WebUser Bob, string Key, FakeBridge Bridge)> ReadyChatAsync(object? ready = null)
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge().Send(ready ?? Ready());
         _cli.Bridges.Enqueue(bridge);
         var repl = new ReplService(_profiles, _cli, _broker);

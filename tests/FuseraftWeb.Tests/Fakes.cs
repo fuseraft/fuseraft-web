@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
@@ -196,25 +197,27 @@ internal sealed class Accounts : IDisposable
 
     public Accounts()
     {
+        Audit = new ServerAudit(Path.Combine(_dir, "audit.jsonl"));
         Store = new UserStore(
             Options.Create(new fuseraft.Web.Services.Users.WebOptions { DataDirectory = _dir }),
-            Options.Create(new fuseraft.Web.Services.Users.AuthOptions()));
+            Options.Create(new fuseraft.Web.Services.Users.AuthOptions()), Audit);
         Alice = Add("alice");
     }
 
     public UserStore Store { get; }
+    public ServerAudit Audit { get; }
     /// <summary>The first account, so an admin.</summary>
     public WebUser Alice { get; }
 
     public WebUser Add(string name, List<string>? roots = null)
     {
-        var user = Store.Create(name, password: null, isAdmin: false);
+        var user = Store.Create(name, password: null, isAdmin: false, AuditActor.System);
         // The first account would get the real ~/.fuseraft; keep every test away from it.
         Store.Update(user.Id, u =>
         {
             u.Home = Path.Combine(_dir, "homes", name);
             if (roots is not null) u.WorkspaceRoots = roots;
-        });
+        }, AuditActor.System);
         return user;
     }
 

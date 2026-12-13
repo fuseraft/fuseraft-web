@@ -1,4 +1,5 @@
 using fuseraft.Web.Models;
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Services.Users;
 
 namespace fuseraft.Web.Services.Crews;
@@ -16,6 +17,9 @@ public sealed record CrewView(Crew Crew, CrewRole? Role)
 public sealed class CrewService(CrewHost host, CurrentUser current, UserStore users)
 {
     private CrewStore Store => host.Store;
+
+    /// <summary>The fuseraft home a crew's bots run against, where their logs are.</summary>
+    public string Home(string crewId) => Store.Home(crewId);
 
     private WebUser Me => current.User;
 
@@ -36,14 +40,14 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
     {
         var crew = Store.Find(crewId) ?? throw new UnauthorizedAccessException("That crew no longer exists.");
         if (crew.RoleOf(Me.Id) is null) throw new UnauthorizedAccessException($"You're not a member of {crew.Name}.");
-        return host.BotsAsync(crew, () => current.User);
+        return host.BotsAsync(crew, () => current.User, () => current.Actor);
     }
 
     public Crew Create(string name, string project)
     {
         RequireAdmin();
         var crew = Store.Create(name, project, Me.Id);
-        Store.Record(crew.Id, Me.UserName, $"created the crew for {crew.Project}");
+        Store.Record(crew.Id, current.Actor, AuditEvents.CrewCreated, $"created the crew for {crew.Project}");
         return crew;
     }
 
@@ -52,7 +56,7 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
     {
         RequireAdmin();
         if (Store.Find(crewId) is null) return;
-        Store.Record(crewId, Me.UserName, "removed the crew");
+        Store.Record(crewId, current.Actor, AuditEvents.CrewDeleted, "removed the crew");
         Store.Delete(crewId);
         await host.ForgetAsync(crewId);
     }
@@ -66,7 +70,7 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
         var before = Store.Find(crewId)?.RoleOf(user.Id);
         if (before == role) return;
         Store.SetMember(crewId, user.Id, role);
-        Store.Record(crewId, Me.UserName, before is null
+        Store.Record(crewId, current.Actor, before is null ? AuditEvents.MemberAdded : AuditEvents.MemberRoleChanged, before is null
             ? $"added {user.UserName} as {Name(role)}"
             : $"made {user.UserName} {Name(role)} (was {Name(before.Value)})");
     }
@@ -76,7 +80,7 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
         RequireManager(crewId);
         var name = users.Find(userId)?.UserName ?? userId;
         Store.RemoveMember(crewId, userId);
-        Store.Record(crewId, Me.UserName, $"removed {name}");
+        Store.Record(crewId, current.Actor, AuditEvents.MemberRemoved, $"removed {name}");
     }
 
     /// <summary>The latest changes to a crew; only its members and admins see them.</summary>
@@ -112,7 +116,7 @@ public sealed class CrewService(CrewHost host, CurrentUser current, UserStore us
             throw new ArgumentException("Enter the API key again for a new endpoint or provider, so the saved key isn't sent somewhere it wasn't meant for.");
         await host.SetModelAsync(crew, profile with { Id = saved?.Id ?? profile.Id }, apiKey);
         var where = string.IsNullOrWhiteSpace(profile.Endpoint) ? "" : $" at {profile.Endpoint.Trim()}";
-        Store.Record(crewId, Me.UserName,
+        Store.Record(crewId, current.Actor, AuditEvents.CrewModelSet,
             $"set the model to {profile.ModelId.Trim()}{where}{(string.IsNullOrWhiteSpace(apiKey) ? "" : ", with a new key")}");
     }
 

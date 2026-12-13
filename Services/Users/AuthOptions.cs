@@ -74,6 +74,9 @@ public sealed class WebOptions
     /// <summary>The address people reach this server at, such as <c>https://fuseraft.example.com</c>, for links in emails.</summary>
     public string? PublicUrl { get; set; }
 
+    /// <summary>The server's audit log (<c>audit.jsonl</c> in the data directory).</summary>
+    public AuditOptions Audit { get; set; } = new();
+
     public string ResolvedDataDirectory => ExpandHome(DataDirectory);
 
     /// <summary>Loads <see cref="KeyCertificate"/>, or throws with a message that says what's wrong with it.</summary>
@@ -102,4 +105,49 @@ public sealed class WebOptions
         if (path.StartsWith("~/") || path.StartsWith("~\\")) path = Path.Combine(home, path[2..]);
         return Path.GetFullPath(path);
     }
+}
+
+public sealed class AuditOptions
+{
+    /// <summary>Record the address each sign-in and change came from. They help an investigation, but they're personal data.</summary>
+    public bool RecordAddresses { get; set; } = true;
+
+    /// <summary>How often the logs' heads go to admins' webhooks that take audit checkpoints, when they changed; 0 for never.</summary>
+    public int CheckpointMinutes { get; set; } = 60;
+
+    /// <summary>Addresses, comma-separated, that are emailed the logs' heads: someone who can't change this server.</summary>
+    public string? CheckpointEmail { get; set; }
+
+    /// <summary>How often the heads are emailed to <see cref="CheckpointEmail"/>, when they changed.</summary>
+    public int CheckpointEmailMinutes { get; set; } = 1440;
+
+    /// <summary><c>stdout</c> to also print every line of the server's log there, as written, for the container's or journald's logs.</summary>
+    public string? Forward { get; set; }
+
+    /// <summary>Start a new file of the server's audit log once the current one is this many megabytes; 0 never does.</summary>
+    public int RotateMb { get; set; } = 50;
+
+    /// <summary>Where the server's audit log is kept, if not in the data directory: somewhere a log forwarder may read.</summary>
+    public string? Directory { get; set; }
+
+    /// <summary>Make the audit log's files readable by the server account's group (mode 640), for a forwarder running as another user.</summary>
+    public bool GroupReadable { get; set; }
+
+    public string ResolvedDirectory(WebOptions web) =>
+        string.IsNullOrWhiteSpace(Directory) ? web.ResolvedDataDirectory : Path.GetFullPath(Environment.ExpandEnvironmentVariables(Directory.Trim()));
+
+    public IReadOnlyList<string> CheckpointEmails =>
+        [.. (CheckpointEmail ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+    public bool ForwardsToStdout => string.Equals(Forward?.Trim(), "stdout", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What's wrong with these settings, or null.</summary>
+    public string? Problem() =>
+        !string.IsNullOrWhiteSpace(Forward) && !ForwardsToStdout
+            ? $"Fuseraft:Audit:Forward is \"{Forward}\"; the only place lines can go is \"stdout\"."
+            : CheckpointMinutes < 0 || CheckpointEmailMinutes < 0 || RotateMb < 0
+                ? "Fuseraft:Audit:CheckpointMinutes, CheckpointEmailMinutes and RotateMb can't be negative."
+                : GroupReadable && string.IsNullOrWhiteSpace(Directory)
+                    ? "Fuseraft:Audit:GroupReadable needs Fuseraft:Audit:Directory: the data directory stays private to the server's account."
+                    : null;
 }

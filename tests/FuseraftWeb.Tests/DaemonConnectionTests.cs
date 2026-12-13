@@ -122,7 +122,9 @@ public sealed class DaemonConnectionTests
         First.Push("""{"type":"queued","sessionId":"s1","position":0}""");
 
         First.Push("""{"type":"result","sessionId":"s1","succeeded":false,"errorMessage":"boom"}""");
-        await Eventually(() => c.CanDispatch ? c : null);
+        // The event comes just after the task is cleared, so wait for the event itself.
+        await Eventually(() => { lock (finished) return finished.Count > 0 ? finished : null; });
+        Assert.True(c.CanDispatch);
 
         lock (finished)
             Assert.Equal(("write a haiku", DaemonTaskStatus.Failed, "boom"),

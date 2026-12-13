@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using fuseraft.Web.Models;
@@ -22,7 +23,7 @@ public sealed class CrewTests : IDisposable
     {
         _data    = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
         _project = Directory.CreateDirectory(Path.Combine(_root, "repo")).FullName;
-        _store   = new CrewStore(_data);
+        _store   = new CrewStore(_data, _accounts.Audit);
         _host    = new CrewHost(_store, _cli, Unsandboxed) { UseKeychain = false };
     }
 
@@ -85,7 +86,7 @@ public sealed class CrewTests : IDisposable
         Assert.Throws<ArgumentException>(() => _store.Create("PLATFORM", Directory.CreateTempSubdirectory().FullName, owner.Id));
         Assert.Throws<ArgumentException>(() => _store.Create("other", _project, owner.Id));
         Assert.Throws<ArgumentException>(() => _store.Create("nowhere", Path.Combine(_data, "missing"), owner.Id));
-        Assert.Equal(CrewRole.Owner, new CrewStore(_data).Find(crew.Id)!.RoleOf(owner.Id));
+        Assert.Equal(CrewRole.Owner, new CrewStore(_data, _accounts.Audit).Find(crew.Id)!.RoleOf(owner.Id));
     }
 
     [Fact]
@@ -139,7 +140,7 @@ public sealed class CrewTests : IDisposable
         _cli.Responses["bot wake ops --by omar (fuseraft-web) --json"] = """{"protocolVersion":1,"item":{"id":"r1","outcome":"complete"}}""";
         await bots.WakeAsync(_project, "ops", null);
 
-        new CrewStore(_data).RemoveMember(crew.Id, op.Id);
+        new CrewStore(_data, _accounts.Audit).RemoveMember(crew.Id, op.Id);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bots.WakeAsync(_project, "ops", null));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bots.ListAsync(_project));
@@ -190,7 +191,7 @@ public sealed class CrewTests : IDisposable
         Assert.Equal(CrewRole.Operator, _store.Find(crew.Id)!.RoleOf(_accounts.Store.FindByName("vic")!.Id));
 
         var admin = _accounts.Alice;
-        _accounts.Store.Update(admin.Id, u => u.IsAdmin = true);
+        _accounts.Store.Update(admin.Id, u => u.IsAdmin = true, AuditActor.System);
         Assert.True(For(admin).CanManage(crew.Id));
         Assert.Null(For(admin).Find(crew.Id)!.Role);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => For(admin).BotsAsync(crew.Id));
@@ -261,7 +262,7 @@ public sealed class CrewTests : IDisposable
     {
         var (crew, owner, op, _) = Crew();
         var admin = _accounts.Alice;
-        _accounts.Store.Update(admin.Id, u => u.IsAdmin = true);
+        _accounts.Store.Update(admin.Id, u => u.IsAdmin = true, AuditActor.System);
         CrewService For(WebUser u) => new(_host, new FixedUser(u, _accounts.Store).Current, _accounts.Store);
 
         For(owner).SetMember(crew.Id, "omar", CrewRole.Owner);
@@ -273,7 +274,11 @@ public sealed class CrewTests : IDisposable
         Assert.Equal(["set the model to m, with a new key", "removed vic", "made omar an owner (was an operator)"],
             changes.Select(c => c.Change));
         Assert.All(changes, c => Assert.Equal("olga", c.By));
-        Assert.DoesNotContain("sk-secret", File.ReadAllText(Path.Combine(_store.Folder(crew.Id), "changes.jsonl")));
+        Assert.DoesNotContain("sk-secret", File.ReadAllText(_accounts.Audit.Path));
+        Assert.False(File.Exists(Path.Combine(_store.Folder(crew.Id), "changes.jsonl")));
+        var logged = _accounts.Audit.Recent(10, e => e.Scope == CrewStore.Scope(crew.Id));
+        Assert.Equal(["crewModelSet", "memberRemoved", "memberRoleChanged"], logged.Select(e => e.Event));
+        Assert.All(logged, e => Assert.Equal((AuditEvents.Crew, crew.Name), (e.Category, e.Target)));
         Assert.Empty(For(_accounts.Add("stranger")).Changes(crew.Id));
 
         await For(admin).DeleteAsync(crew.Id);
@@ -293,6 +298,7 @@ public sealed class CrewTests : IDisposable
 
         Assert.Equal("removed bot ops", _store.Changes(crew.Id)[0].Change);
         Assert.Equal("olga", _store.Changes(crew.Id)[0].By);
+        Assert.Equal(AuditEvents.BotRemoved, _accounts.Audit.Recent(1)[0].Event);
     }
 
     /// <summary>A signed-in <see cref="CurrentUser"/> for one account.</summary>

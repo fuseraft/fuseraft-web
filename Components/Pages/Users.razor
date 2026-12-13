@@ -82,22 +82,22 @@
                         @if (_resetId == u.Id)
                         {
                             <input class="input" type="password" placeholder="New password" autocomplete="new-password" @bind="_resetPassword" />
-                            <button class="btn btn-sm btn-primary" @onclick="() => Run(() => Store.SetPassword(u.Id, _resetPassword), done: () => _resetId = null)">Set</button>
+                            <button class="btn btn-sm btn-primary" @onclick="() => Run(() => Store.SetPassword(u.Id, _resetPassword, Current.Actor), done: () => _resetId = null)">Set</button>
                             <button class="btn btn-sm" @onclick="() => _resetId = null">Cancel</button>
                         }
                         else if (_deleteId == u.Id)
                         {
                             <span>Remove <strong>@u.UserName</strong>? Their home stays on disk.</span>
-                            <button class="btn btn-sm btn-danger" @onclick="() => Run(() => Store.Delete(u.Id), done: () => _deleteId = null)">Remove</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => Run(() => Store.Delete(u.Id, Current.Actor), done: () => _deleteId = null)">Remove</button>
                             <button class="btn btn-sm" @onclick="() => _deleteId = null">Cancel</button>
                         }
                         else
                         {
                             <button class="btn btn-sm" @onclick="() => { _resetId = u.Id; _resetPassword = string.Empty; }">Password</button>
-                            <button class="btn btn-sm" @onclick="() => Run(() => Store.Update(u.Id, x => x.IsAdmin = !x.IsAdmin))">@(u.IsAdmin ? "Make user" : "Make admin")</button>
+                            <button class="btn btn-sm" @onclick="() => Run(() => Store.Update(u.Id, x => x.IsAdmin = !x.IsAdmin, Current.Actor))">@(u.IsAdmin ? "Make user" : "Make admin")</button>
                             @if (u.Id != Current.User.Id)
                             {
-                                <button class="btn btn-sm" @onclick="() => Run(() => Store.Update(u.Id, x => x.Disabled = !x.Disabled, signOut: !u.Disabled))">@(u.Disabled ? "Enable" : "Disable")</button>
+                                <button class="btn btn-sm" @onclick="() => Run(() => Store.Update(u.Id, x => x.Disabled = !x.Disabled, Current.Actor, signOut: !u.Disabled))">@(u.Disabled ? "Enable" : "Disable")</button>
                                 <button class="btn btn-sm btn-danger" @onclick="() => _deleteId = u.Id">Remove</button>
                             }
                         }
@@ -158,7 +158,7 @@
                         <td>@i.Uses of @i.MaxUses</td>
                         <td class="muted">@(i.Expires?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</td>
                         <td class="muted">@string.Join(", ", i.UsedBy)</td>
-                        <td class="row-actions"><button class="btn btn-sm btn-danger" @onclick="() => Run(() => Invites.Revoke(i.Id))">Revoke</button></td>
+                        <td class="row-actions"><button class="btn btn-sm btn-danger" @onclick="() => Run(() => Invites.Revoke(i.Id, Current.Actor))">Revoke</button></td>
                     </tr>
                 }
             </tbody>
@@ -197,7 +197,7 @@
     private void CreateInvite() => Run(() =>
     {
         var (_, code) = Invites.Create(_inviteUses, _inviteDays is > 0 ? TimeSpan.FromDays(_inviteDays.Value) : null,
-            _inviteNote, Current.User.UserName);
+            _inviteNote, Current.Actor);
         _newCode    = code;
         _inviteNote = null;
     });
@@ -244,17 +244,17 @@
         var roots = _rootsText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(r => Path.GetFullPath(r)).Distinct().ToList();
         if (roots.Count == 0) { _error = "A user needs at least one workspace root."; return; }
-        Run(() => Store.Update(u.Id, x => x.WorkspaceRoots = roots), done: () => _editRootsId = null);
+        Run(() => Store.Update(u.Id, x => x.WorkspaceRoots = roots, Current.Actor), done: () => _editRootsId = null);
     }
 
     private void SaveEmail(WebUser u)
     {
         var address = string.IsNullOrWhiteSpace(_emailText) ? null : fuseraft.Web.Services.Email.EmailConfirmation.Normalize(_emailText);
         if (address is null && !string.IsNullOrWhiteSpace(_emailText)) { _error = "That isn't an email address."; return; }
-        Run(() => Store.Update(u.Id, x => x.Email = address), done: () => _editEmailId = null);
+        Run(() => Store.Update(u.Id, x => x.Email = address, Current.Actor), done: () => _editEmailId = null);
     }
 
     private void Add() => Run(
-        () => Store.Create(_newName, _newPassword, _newAdmin),
+        () => Store.Create(_newName, _newPassword, _newAdmin, Current.Actor),
         done: () => { _newName = _newPassword = ""; _newAdmin = false; });
 }

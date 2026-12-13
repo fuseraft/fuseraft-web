@@ -1,3 +1,6 @@
+using fuseraft.Web.Services.Audit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using System.Net;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -58,7 +61,7 @@ public sealed class WebhookNotifierTests : IDisposable
     {
         var hook = new Webhook { OwnerId = owner.Id, Name = owner.UserName, Url = $"https://hooks.example.com/{owner.UserName}" };
         change?.Invoke(hook);
-        return _store.Add(hook);
+        return _store.Add(hook, AuditActor.System);
     }
 
     private void Approval(string? ownerId, ApprovalSource source = ApprovalSource.Repl) =>
@@ -158,5 +161,19 @@ public sealed class WebhookNotifierTests : IDisposable
 
         Assert.Equal((401, false), (delivery.Status, delivery.Succeeded));
         Assert.Same(delivery, Assert.Single(notifier.Deliveries(hook.Id)));
+    }
+
+    [Fact]
+    public async Task StoppingTheServer_DisposesItTwiceWithoutThrowing()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(_ => Start());
+        services.AddHostedService(sp => sp.GetRequiredService<WebhookNotifier>());
+        var provider = services.BuildServiceProvider();
+        var hosted = provider.GetServices<IHostedService>().Single();
+        await hosted.StopAsync(default);
+
+        await provider.DisposeAsync();
+        await hosted.StopAsync(default);
     }
 }

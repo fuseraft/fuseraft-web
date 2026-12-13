@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using fuseraft.Web.Services.Audit;
 
 namespace fuseraft.Web.Services.Users;
 
@@ -32,15 +33,22 @@ public static class OidcSignIn
 
         o.Events.OnTokenValidated = ctx =>
         {
-            var users = ctx.HttpContext.RequestServices.GetRequiredService<UserStore>();
-            var log   = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<UserStore>>();
-            var (user, problem) = Resolve(users, config, ctx.Principal!, ctx.Properties?.Items.TryGetValue(LinkItem, out var link) == true ? link : null);
+            var users   = ctx.HttpContext.RequestServices.GetRequiredService<UserStore>();
+            var audit   = ctx.HttpContext.RequestServices.GetRequiredService<ServerAudit>();
+            var log     = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<UserStore>>();
+            var address = AuditActor.AddressOf(ctx.HttpContext);
+            var linking = ctx.Properties?.Items.TryGetValue(LinkItem, out var link) == true ? link : null;
+            var (user, problem) = Resolve(users, config, ctx.Principal!, linking, address);
             if (user is null)
             {
                 log.LogWarning("OIDC sign-in refused: {Problem}", problem);
+                audit.Record(AuditEvents.Auth, AuditEvents.SignInFailed, AuditActor.Visitor("oidc", address),
+                    ctx.Principal!.FindFirstValue("email"), problem, outcome: "failed");
                 ctx.Fail(problem);
                 return Task.CompletedTask;
             }
+            if (linking is null)
+                audit.Record(AuditEvents.Auth, AuditEvents.SignIn, AuditActor.Of(user, "oidc", address), user.UserName);
             ctx.Principal = UserClaims.Principal(user, "oidc");
             return Task.CompletedTask;
         };
@@ -53,7 +61,8 @@ public static class OidcSignIn
     }
 
     /// <summary>The account an OIDC identity signs in as, or why it may not.</summary>
-    internal static (WebUser? User, string Problem) Resolve(UserStore users, OidcOptions config, ClaimsPrincipal identity, string? linkUserId)
+    internal static (WebUser? User, string Problem) Resolve(UserStore users, OidcOptions config, ClaimsPrincipal identity, string? linkUserId,
+        string? address = null)
     {
         var subClaim = identity.FindFirst("sub");
         if (subClaim is null) return (null, "The provider didn't send a subject.");
@@ -71,7 +80,7 @@ public static class OidcSignIn
             var target = users.Find(linkUserId);
             if (target is null) return (null, "Your account no longer exists.");
             if (!target.Logins.Any(l => l.Issuer == issuer && l.Subject == subject))
-                users.Update(target.Id, u => u.Logins.Add(new ExternalLogin(issuer, subject, email)));
+                users.Update(target.Id, u => u.Logins.Add(new ExternalLogin(issuer, subject, email)), AuditActor.Of(target, "oidc", address));
             return Usable(target);
         }
 
@@ -86,8 +95,9 @@ public static class OidcSignIn
                 : $"No account is linked to {email}. Ask an admin to create one, then link it from your Account page.");
 
         var name = UniqueName(users, email!.Split('@')[0]);
-        var user = users.Create(name, password: null, isAdmin: isAdminEmail,
-            displayName: identity.FindFirstValue("name"), login: new ExternalLogin(issuer, subject, email));
+        var user = users.Create(name, password: null, isAdmin: isAdminEmail, AuditActor.Visitor("oidc", address),
+            displayName: identity.FindFirstValue("name"), login: new ExternalLogin(issuer, subject, email),
+            how: isAdminEmail ? "an admin email, at first sign-on" : "allowed email domain, at first sign-on");
         return (user, "");
     }
 

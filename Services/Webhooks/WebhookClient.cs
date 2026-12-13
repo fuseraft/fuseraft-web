@@ -40,16 +40,39 @@ public sealed class WebhookClient : IDisposable
     };
 
     /// <summary>Sends once; the result says whether to try again.</summary>
-    public async Task<(WebhookDelivery Delivery, bool Retry)> SendAsync(Webhook hook, string secret, AppNotification n,
-        string? publicUrl, CancellationToken ct)
+    public Task<(WebhookDelivery Delivery, bool Retry)> SendAsync(Webhook hook, string secret, AppNotification n,
+        string? publicUrl, CancellationToken ct, IReadOnlyList<KeyValuePair<string, string>>? headers = null) =>
+        PostAsync(hook, secret, headers ?? [], n.Id.ToString("N"), n.At, Payload(hook.Format, n, publicUrl), n.Title, ct);
+
+    /// <summary>
+    /// Sends lines of the server's audit log as written, numbered <paramref name="first"/> to <paramref name="last"/>: one per
+    /// line for JSON lines, or in an <c>audit.lines</c> message for JSON. The id is the same on a retry, so a receiver can drop a repeat.
+    /// </summary>
+    public Task<(WebhookDelivery Delivery, bool Retry)> SendLinesAsync(Webhook hook, string secret, IReadOnlyList<KeyValuePair<string, string>> headers,
+        long first, long last, IReadOnlyList<string> lines, CancellationToken ct)
     {
-        var body = Payload(hook.Format, n, publicUrl);
+        var at = DateTimeOffset.UtcNow;
+        var id = $"audit-{first}-{last}";
+        var body = hook.Format == WebhookFormat.JsonLines
+            ? string.Concat(lines.Select(l => l + "\n"))
+            : JsonSerializer.Serialize(new
+            {
+                type = "audit.lines", id, at, title = $"Audit log lines {first}–{last}", category = "audit",
+                data = new { first, last, lines },
+            }, Json);
+        return PostAsync(hook, secret, headers, id, at, body, $"audit log lines {first}–{last}", ct);
+    }
+
+    private async Task<(WebhookDelivery Delivery, bool Retry)> PostAsync(Webhook hook, string secret,
+        IReadOnlyList<KeyValuePair<string, string>> headers, string id, DateTimeOffset at, string body, string title, CancellationToken ct)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Post, hook.Url)
         {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            Content = new StringContent(body, Encoding.UTF8, hook.Format == WebhookFormat.JsonLines ? "application/x-ndjson" : "application/json"),
         };
-        var id        = n.Id.ToString("N");
-        var timestamp = n.At.ToUnixTimeSeconds().ToString();
+        var timestamp = at.ToUnixTimeSeconds().ToString();
+        foreach (var (name, value) in headers)
+            if (WebhookHeaders.Problem(name, value) is null) request.Headers.TryAddWithoutValidation(name, value);
         request.Headers.Add("webhook-id", id);
         request.Headers.Add("webhook-timestamp", timestamp);
         request.Headers.Add("webhook-signature", Sign(secret, id, timestamp, body));
@@ -58,19 +81,19 @@ public sealed class WebhookClient : IDisposable
         {
             using var response = await _http.SendAsync(request, ct);
             var status = (int)response.StatusCode;
-            if (response.IsSuccessStatusCode) return (new(DateTimeOffset.UtcNow, n.Title, status, null), false);
+            if (response.IsSuccessStatusCode) return (new(DateTimeOffset.UtcNow, title, status, null), false);
             var text = await response.Content.ReadAsStringAsync(ct);
             var error = text.Length > MaxErrorBody ? text[..MaxErrorBody] + "…" : text;
             var retry = status >= 500 || response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout;
-            return (new(DateTimeOffset.UtcNow, n.Title, status, string.IsNullOrWhiteSpace(error) ? response.ReasonPhrase ?? "Failed" : error), retry);
+            return (new(DateTimeOffset.UtcNow, title, status, string.IsNullOrWhiteSpace(error) ? response.ReasonPhrase ?? "Failed" : error), retry);
         }
         catch (HttpRequestException ex)
         {
-            return (new(DateTimeOffset.UtcNow, n.Title, null, Innermost(ex)), true);
+            return (new(DateTimeOffset.UtcNow, title, null, Innermost(ex)), true);
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
-            return (new(DateTimeOffset.UtcNow, n.Title, null, $"No answer within {_http.Timeout.TotalSeconds:0} seconds"), true);
+            return (new(DateTimeOffset.UtcNow, title, null, $"No answer within {_http.Timeout.TotalSeconds:0} seconds"), true);
         }
     }
 
@@ -83,6 +106,7 @@ public sealed class WebhookClient : IDisposable
     internal static string Payload(WebhookFormat format, AppNotification n, string? publicUrl)
     {
         var link = publicUrl is null ? n.Link : publicUrl + n.Link;
+        if (format == WebhookFormat.JsonLines) return Payload(WebhookFormat.Json, n, publicUrl) + "\n";
         if (format == WebhookFormat.Slack)
         {
             var text = $"*{Escape(n.Title)}*";
@@ -90,6 +114,19 @@ public sealed class WebhookClient : IDisposable
             if (publicUrl is not null) text += $"\n<{link}|Open in fuseraft>";
             return JsonSerializer.Serialize(new { text }, Json);
         }
+        if (n.Data is not null)
+            return JsonSerializer.Serialize(new
+            {
+                type     = Type(n.Kind),
+                id       = n.Id.ToString("N"),
+                at       = n.At,
+                title    = n.Title,
+                body     = n.Body,
+                link,
+                category = n.Category,
+                level    = n.Level,
+                data     = n.Data,
+            }, Json);
         return JsonSerializer.Serialize(new
         {
             type     = Type(n.Kind),
@@ -116,6 +153,7 @@ public sealed class WebhookClient : IDisposable
         NotificationKind.JobFinished     => "job.finished",
         NotificationKind.JobFailed       => "job.failed",
         NotificationKind.Test            => "test",
+        NotificationKind.AuditHead       => "audit.head",
         _                                => kind.ToString().ToLowerInvariant(),
     };
 

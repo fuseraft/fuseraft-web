@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services.Cli;
 using fuseraft.Web.Services.Crews;
@@ -121,7 +122,7 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access, CrewGate
     public async Task RemoveAsync(string workspace, string bot)
     {
         await cli.RunInAsync(Dir(workspace, CrewPermission.Manage), "bot", "rm", bot, "--yes");
-        gate?.Record($"removed bot {bot}");
+        gate?.Record(AuditEvents.BotRemoved, $"removed bot {bot}");
     }
 
     private async Task<WireBotInboxItem> Resolve(string workspace, string bot, string id, string by, string[] args, bool always = false)

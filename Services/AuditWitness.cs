@@ -21,10 +21,33 @@ public sealed class AuditWitness(string path)
     /// <summary>The key for a bot on a daemon.</summary>
     public static string Remote(Guid daemon, string bot) => $"daemon\n{daemon}\n{bot}";
 
+    /// <summary>
+    /// The key for a bot's log on this server by where the file is, which tells two people's bots of the same name in the
+    /// same project apart, unlike <see cref="Local"/>.
+    /// </summary>
+    public static string LogFile(string logPath) => $"file\n{Path.GetFullPath(logPath)}";
+
     public string? Head(string key)
     {
         lock (_lock) return Load().GetValueOrDefault(key);
     }
+
+    /// <summary>
+    /// The head for <paramref name="key"/>, or else one kept under a key this server used before (<see cref="Local"/>,
+    /// <see cref="Crew"/>), so a log seen before a server update is still checked against what was seen.
+    /// </summary>
+    public string? Head(string key, Func<string, bool> legacy)
+    {
+        lock (_lock)
+        {
+            var heads = Load();
+            return heads.GetValueOrDefault(key) ?? heads.Where(h => legacy(h.Key)).Select(h => h.Value).FirstOrDefault();
+        }
+    }
+
+    /// <summary>Whether <paramref name="key"/> is an old <see cref="Local"/> key for a bot in a project whose folder is <paramref name="slug"/>.</summary>
+    public static bool IsLocal(string key, string slug, string bot) =>
+        key.Split('\n') is ["local", var workspace, var name] && name == bot && Audit.AuditFiles.ProjectSlug(workspace) == slug;
 
     /// <summary>Records the head of a log that checked out, so the next check can expect it.</summary>
     public void Saw(string key, WireBotAuditCheck check)

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using fuseraft.Web.Models;
+using fuseraft.Web.Services.Audit;
 
 namespace fuseraft.Web.Services;
 
@@ -27,14 +28,17 @@ public sealed class ModelProfileService
     private readonly string _home;
     private readonly string _keyNamespace;
     private readonly bool _useKeychain;
+    private readonly ServerAudit? _audit;
 
     public event Action? ProfilesChanged;
 
     /// <param name="home">The fuseraft home the profiles live in.</param>
     /// <param name="keyNamespace">Prefixes keychain entries, which the OS user's accounts all share.</param>
     /// <param name="useKeychain">False keeps keys in the home's plain-text fallback, so tests never touch the real keychain.</param>
-    public ModelProfileService(string home, string keyNamespace, bool useKeychain = true)
+    /// <param name="audit">Records saves and deletes; null where the caller records them, as a crew does.</param>
+    public ModelProfileService(string home, string keyNamespace, bool useKeychain = true, ServerAudit? audit = null)
     {
+        _audit        = audit;
         _home         = home;
         _keyNamespace = keyNamespace;
         _useKeychain  = useKeychain;
@@ -63,30 +67,37 @@ public sealed class ModelProfileService
         finally { _lock.Release(); }
     }
 
-    public async Task SaveAsync(ModelProfile profile, string? apiKey)
+    public async Task SaveAsync(ModelProfile profile, string? apiKey, AuditActor by)
     {
         await _lock.WaitAsync();
         try
         {
             var idx = _profiles.FindIndex(p => p.Id == profile.Id);
+            var key = !string.IsNullOrEmpty(apiKey) ? (idx >= 0 ? "a new key" : "a key") : idx >= 0 ? "the key kept" : "no key";
+            var where = string.IsNullOrWhiteSpace(profile.Endpoint) ? "" : $" at {profile.Endpoint.Trim()}";
             if (idx >= 0) _profiles[idx] = profile;
             else          _profiles.Add(profile);
             await PersistAsync();
 
             if (!string.IsNullOrEmpty(apiKey))
                 await StoreKeyAsync(profile.Id, apiKey);
+            _audit?.Record(AuditEvents.Settings, AuditEvents.ModelProfileSaved, by, profile.Name,
+                $"{profile.Provider} {profile.ModelId}{where}, {key}".Trim());
         }
         finally { _lock.Release(); ProfilesChanged?.Invoke(); }
     }
 
-    public async Task DeleteAsync(string id)
+    public async Task DeleteAsync(string id, AuditActor by)
     {
         await _lock.WaitAsync();
         try
         {
+            var gone = _profiles.FirstOrDefault(p => p.Id == id);
             _profiles.RemoveAll(p => p.Id == id);
             await PersistAsync();
             await DeleteKeyAsync(id);
+            if (gone is not null)
+                _audit?.Record(AuditEvents.Settings, AuditEvents.ModelProfileDeleted, by, gone.Name, "its key was deleted too");
         }
         finally { _lock.Release(); }
         ProfilesChanged?.Invoke();
@@ -414,14 +425,15 @@ public sealed class ModelProfileService
 /// Each account's <see cref="ModelProfileService"/>, kept for the server's lifetime so their change events reach every tab.
 /// A sandboxed account's agents can write to its fuseraft home, so its profiles and keys live in the data directory instead.
 /// </summary>
-public sealed class ModelProfileRegistry(Sandbox.Sandbox? sandbox = null, Microsoft.Extensions.Options.IOptions<Users.WebOptions>? web = null)
+public sealed class ModelProfileRegistry(Sandbox.Sandbox? sandbox = null, Microsoft.Extensions.Options.IOptions<Users.WebOptions>? web = null,
+    ServerAudit? audit = null)
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ModelProfileService> _byUser = new();
 
     internal bool UseKeychain { get; init; } = true;
 
     public ModelProfileService For(fuseraft.Web.Services.Users.WebUser user) =>
-        _byUser.GetOrAdd(user.Id, _ => new ModelProfileService(StoreFor(user), $"{user.Id}/", UseKeychain));
+        _byUser.GetOrAdd(user.Id, _ => new ModelProfileService(StoreFor(user), $"{user.Id}/", UseKeychain, audit));
 
     private string StoreFor(fuseraft.Web.Services.Users.WebUser user)
     {

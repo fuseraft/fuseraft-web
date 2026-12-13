@@ -3,7 +3,15 @@ title: What to back up
 description: The data directory, the key-encryption certificate, fuseraft homes and API keys.
 ---
 
-- **The data directory** (`~/.fuseraft-web`, or `Fuseraft:DataDirectory`): `users.json`, the data-protection `keys/`, `daemons.json`, the [shared crews](/fuseraft-web/guides/crews/) (`crews.json` and `crews/`, with each crew's notes, audit logs and changes; its model key is in the keychain), and later accounts' fuseraft homes and default workspaces. Losing `keys/` signs everyone out and makes the daemon tokens in `daemons.json` unreadable (re-add those daemons); losing `users.json` loses the accounts; losing `crews.json` loses who is in which crew. The tokens in `daemons.json` are encrypted with `keys/`, and by default `keys/` itself is stored unencrypted (except on Windows, where DPAPI encrypts it), so keep the directory private to the service user, as fuseraft-web does (mode 700).
+- **The data directory** (`~/.fuseraft-web`, or `Fuseraft:DataDirectory`): `users.json`, the [audit log](/fuseraft-web/guides/audit/) `audit.jsonl`, the data-protection `keys/`, `daemons.json`, the [shared crews](/fuseraft-web/guides/crews/) (`crews.json` and `crews/`, with each crew's notes, audit logs and changes; its model key is in the keychain), and later accounts' fuseraft homes and default workspaces. Losing `keys/` signs everyone out and makes the daemon tokens in `daemons.json` unreadable (re-add those daemons); losing `users.json` loses the accounts; losing `crews.json` loses who is in which crew. The tokens in `daemons.json` are encrypted with `keys/`, and by default `keys/` itself is stored unencrypted (except on Windows, where DPAPI encrypts it), so keep the directory private to the service user, as fuseraft-web does (mode 700).
+- **The audit log**, `audit.jsonl` and its finished files `audit-*.jsonl`: in the data directory, or in
+  [`Fuseraft:Audit:Directory`](/fuseraft-web/guides/audit/#reading-the-files) if that's set. Back up all
+  of them; the chain runs across the files, and a missing file breaks the check from the next one on
+  unless it was [deleted from the Audit page](/fuseraft-web/guides/audit/#deleting-old-files). The heads
+  the server last saw of each bot's log are in `audit-heads.json`, and where checkpoints and lines last
+  went are in `audit-checkpoints.json`, `audit-webhook-lines.json` and `audit-forwarded`. Restoring an
+  older copy of the log makes the heads sent off the server since go missing from it, which is the
+  point: keep the backups' dates, so a gap can be explained.
 - **To encrypt `keys/` too,** give fuseraft-web a certificate kept somewhere else, such as a systemd credential or a mounted secret, so a copy of the data directory alone can't forge sign-ins or decrypt daemon tokens:
 
   ```bash

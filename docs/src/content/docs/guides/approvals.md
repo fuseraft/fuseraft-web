@@ -40,6 +40,13 @@ the model's reason shown on the card as **Policy:**. See the CLI's
 - On a shared daemon, a non-admin sees only the approvals for the tasks they sent. See
   [Daemons](/fuseraft-web/guides/daemons/#who-can-use-a-daemon).
 
+## Who answered
+
+Every answer is recorded in the server's [audit log](/fuseraft-web/guides/audit/): who gave it, from
+which address, whether it was Always or Never, and what the request was, such as the command to run (the first 500
+characters). An answer tried by someone who may not give it is recorded too, and so is a request that was still
+waiting when its session ended.
+
 ## Approvals survive restarts
 
 An approval that's waiting when fuseraft-web restarts is asked again when the server comes back,

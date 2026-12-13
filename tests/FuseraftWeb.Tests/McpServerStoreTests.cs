@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
@@ -19,7 +20,7 @@ public sealed class McpServerStoreTests : IDisposable
     [Fact]
     public void Token_IsEncryptedOnDisk_AndSurvivesAReload()
     {
-        var added = NewStore().Add("Sql", "http://localhost:8080/mcp", " s3cret-token-value ", "admin");
+        var added = NewStore().Add("Sql", "http://localhost:8080/mcp", " s3cret-token-value ", new AuditActor(null, "admin", "web"));
 
         var reloaded = NewStore();
 
@@ -38,7 +39,7 @@ public sealed class McpServerStoreTests : IDisposable
     [InlineData("Sql", "http://user:pw@h/mcp", "not the URL")]
     public void Add_RefusesBadInput(string name, string url, string problem)
     {
-        var ex = Assert.Throws<ArgumentException>(() => NewStore().Add(name, url, null, null));
+        var ex = Assert.Throws<ArgumentException>(() => NewStore().Add(name, url, null, AuditActor.System));
         Assert.Contains(problem, ex.Message);
     }
 
@@ -46,24 +47,24 @@ public sealed class McpServerStoreTests : IDisposable
     public void Add_RefusesADuplicateName_WhateverItsCase()
     {
         var store = NewStore();
-        store.Add("Sql", "http://a/mcp", null, null);
+        store.Add("Sql", "http://a/mcp", null, AuditActor.System);
 
-        Assert.Contains("already", Assert.Throws<ArgumentException>(() => store.Add("SQL", "http://b/mcp", null, null)).Message);
+        Assert.Contains("already", Assert.Throws<ArgumentException>(() => store.Add("SQL", "http://b/mcp", null, AuditActor.System)).Message);
     }
 
     [Fact]
     public void Update_KeepsTheToken_UnlessGivenOneOrEmpty()
     {
         var store = NewStore();
-        var s = store.Add("Sql", "http://a/mcp", "first-token", null);
+        var s = store.Add("Sql", "http://a/mcp", "first-token", AuditActor.System);
 
-        store.Update(s.Id, "http://b/mcp", null);
+        store.Update(s.Id, "http://b/mcp", null, AuditActor.System);
         Assert.Equal(("http://b/mcp", "first-token"), (store.Find(s.Id)!.Url, store.Token(s.Id)));
 
-        store.Update(s.Id, "http://b/mcp", "second-token");
+        store.Update(s.Id, "http://b/mcp", "second-token", AuditActor.System);
         Assert.Equal("second-token", store.Token(s.Id));
 
-        store.Update(s.Id, "http://b/mcp", "");
+        store.Update(s.Id, "http://b/mcp", "", AuditActor.System);
         Assert.False(store.Find(s.Id)!.HasToken);
         Assert.Null(store.Token(s.Id));
     }
@@ -74,8 +75,8 @@ public sealed class McpServerStoreTests : IDisposable
         var store = NewStore();
         Assert.Empty(store.Environment());
 
-        var s = store.Add("Sql", "http://a/mcp", null, null);
-        store.SetEnabled(s.Id, false);
+        var s = store.Add("Sql", "http://a/mcp", null, AuditActor.System);
+        store.SetEnabled(s.Id, false, AuditActor.System);
 
         Assert.Empty(store.Environment());
     }
@@ -84,10 +85,10 @@ public sealed class McpServerStoreTests : IDisposable
     public void Environment_ListsEnabledServers_WithTokensInTheirOwnVariables()
     {
         var store = NewStore();
-        store.Add("Sql", "http://localhost:8080/mcp", "sql-token-1234", null);
-        store.Add("Open", "https://open.example.com/mcp", null, null);
-        var off = store.Add("Off", "http://off/mcp", "off-token-1234", null);
-        store.SetEnabled(off.Id, false);
+        store.Add("Sql", "http://localhost:8080/mcp", "sql-token-1234", AuditActor.System);
+        store.Add("Open", "https://open.example.com/mcp", null, AuditActor.System);
+        var off = store.Add("Off", "http://off/mcp", "off-token-1234", AuditActor.System);
+        store.SetEnabled(off.Id, false, AuditActor.System);
 
         var env = store.Environment();
 
@@ -108,7 +109,7 @@ public sealed class McpServerStoreTests : IDisposable
     [Fact]
     public void Environment_LeavesOutAServerWhoseTokenCantBeDecrypted()
     {
-        NewStore().Add("Sql", "http://a/mcp", "sql-token-1234", null);
+        NewStore().Add("Sql", "http://a/mcp", "sql-token-1234", AuditActor.System);
 
         var otherKeys = new McpServerStore(FilePath, new EphemeralDataProtectionProvider());
 
@@ -123,10 +124,10 @@ public sealed class McpServerStoreTests : IDisposable
         var raised = 0;
         store.Changed += () => raised++;
 
-        var s = store.Add("Sql", "http://a/mcp", null, null);
-        store.SetEnabled(s.Id, false);
-        store.SetEnabled(s.Id, false);
-        store.Delete(s.Id);
+        var s = store.Add("Sql", "http://a/mcp", null, AuditActor.System);
+        store.SetEnabled(s.Id, false, AuditActor.System);
+        store.SetEnabled(s.Id, false, AuditActor.System);
+        store.Delete(s.Id, AuditActor.System);
 
         Assert.Equal(3, raised);
     }
@@ -137,7 +138,7 @@ public sealed class McpServerStoreTests : IDisposable
         if (OperatingSystem.IsWindows()) return; // runs env(1) as the fuseraft binary
 
         var store = NewStore();
-        store.Add("Sql", "http://localhost:8080/mcp", "sql-token-1234", null);
+        store.Add("Sql", "http://localhost:8080/mcp", "sql-token-1234", AuditActor.System);
         var cli = new FuseraftCli(Options.Create(new FuseraftCliOptions { Binary = "env" }), mcp: store)
             .ForHome(Path.Combine(_dir, "home"));
 
@@ -153,13 +154,32 @@ public sealed class McpServerStoreTests : IDisposable
     public void Environment_WithoutTokens_LeavesOutServersThatNeedOne()
     {
         var store = NewStore();
-        store.Add("Sql", "http://localhost:8080/mcp", "sql-token-1234", null);
-        store.Add("Open", "https://open.example.com/mcp", null, null);
+        store.Add("Sql", "http://localhost:8080/mcp", "sql-token-1234", AuditActor.System);
+        store.Add("Open", "https://open.example.com/mcp", null, AuditActor.System);
 
         var env = store.Environment(withTokens: false);
 
         Assert.Equal(["FUSERAFT_MCP_SERVERS"], env.Keys);
         Assert.DoesNotContain("Sql", env["FUSERAFT_MCP_SERVERS"]);
         Assert.Contains("open.example.com", env["FUSERAFT_MCP_SERVERS"]);
+    }
+
+    [Fact]
+    public void Changes_are_recorded_with_the_host_only_and_never_the_token()
+    {
+        var audit = new ServerAudit(Path.Combine(_dir, "audit.jsonl"));
+        var store = new McpServerStore(FilePath, _protection, audit: audit);
+        var by    = new AuditActor("a1", "root", "web");
+
+        var s = store.Add("Sql", "https://mcp.example.com/v1?key=MARKER-query", "MARKER-token", by);
+        store.Update(s.Id, "https://other.example.com/mcp", "MARKER-new-token", by);
+        store.Update(s.Id, "https://other.example.com/mcp", null, by);
+        store.SetEnabled(s.Id, false, by);
+        store.Delete(s.Id, by);
+
+        Assert.Equal(["mcpServerAdded", "mcpServerChanged", "mcpServerChanged", "mcpServerRemoved"], audit.Read().Select(e => e.Event));
+        Assert.Equal("mcp.example.com, with a token", audit.Read()[0].Detail);
+        Assert.Equal("address to other.example.com, token changed", audit.Read()[1].Detail);
+        Assert.DoesNotContain("MARKER", File.ReadAllText(audit.Path));
     }
 }

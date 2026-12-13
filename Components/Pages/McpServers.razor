@@ -44,7 +44,7 @@
                 @if (IsAdmin)
                 {
                     <button class="toggle-btn @(s.Enabled ? "toggle-on" : "toggle-off")"
-                            @onclick="() => Store.SetEnabled(s.Id, !s.Enabled)">@(s.Enabled ? "On" : "Off")</button>
+                            @onclick="() => Store.SetEnabled(s.Id, !s.Enabled, Current.Actor)">@(s.Enabled ? "On" : "Off")</button>
                 }
             </div>
 
@@ -179,7 +179,7 @@
             // An agent's tools entry has to mean one thing.
             if ((await BuiltInPluginsAsync()).Contains(_name.Trim(), StringComparer.OrdinalIgnoreCase))
                 throw new ArgumentException($"'{_name.Trim()}' is one of fuseraft's own plugins. Pick another name.");
-            var added = Store.Add(_name, _url, _token, Current.User.UserName);
+            var added = Store.Add(_name, _url, _token, Current.Actor);
             (_name, _url, _token) = ("", "", "");
             return added;
         }
@@ -223,7 +223,7 @@
         try
         {
             var token = _editClearToken ? "" : string.IsNullOrWhiteSpace(_editToken) ? null : _editToken;
-            Store.Update(s.Id, _editUrl ?? "", token);
+            Store.Update(s.Id, _editUrl ?? "", token, Current.Actor);
             _results.Remove(s.Id);
             _editId = null;
             _error  = null;
@@ -234,7 +234,7 @@
     private void Delete(McpServer s)
     {
         if (!IsAdmin) return;
-        Store.Delete(s.Id);
+        Store.Delete(s.Id, Current.Actor);
         _results.Remove(s.Id);
     }
 

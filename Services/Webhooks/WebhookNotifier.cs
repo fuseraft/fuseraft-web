@@ -22,6 +22,7 @@ public sealed class WebhookNotifier : IHostedService, IDisposable
     private readonly ILogger<WebhookNotifier> _logger;
     private readonly ConcurrentDictionary<string, List<WebhookDelivery>> _log = new();
     private readonly CancellationTokenSource _stopping = new();
+    private int _disposed;
 
     internal TimeSpan[] RetryDelays { get; init; } = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
 
@@ -49,23 +50,39 @@ public sealed class WebhookNotifier : IHostedService, IDisposable
     public Task StopAsync(CancellationToken cancellationToken)
     {
         _notifications.Published -= Handle;
-        _stopping.Cancel();
+        if (Volatile.Read(ref _disposed) == 0) _stopping.Cancel();
         return Task.CompletedTask;
     }
 
+    // The container disposes it twice: once as itself and once as the hosted service that hands it out.
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _notifications.Published -= Handle;
         _stopping.Cancel();
         _stopping.Dispose();
     }
 
-    internal void Handle(AppNotification n)
+    internal void Handle(AppNotification n) => _ = SendAsync(n);
+
+    /// <summary>
+    /// Sends <paramref name="n"/> to every webhook that wants it, without showing it in a browser; finishes once each
+    /// was delivered or given up on. Returns how many webhooks it went to.
+    /// </summary>
+    public async Task<int> SendAsync(AppNotification n)
     {
-        foreach (var hook in _store.All())
-            if (_users.Find(hook.OwnerId) is { } owner && Wants(hook, owner, n))
-                _ = DeliverAsync(hook, n);
+        if (!_options.Enabled) return 0;
+        var sends = _store.All()
+            .Where(hook => _users.Find(hook.OwnerId) is { } owner && Wants(hook, owner, n))
+            .Select(hook => DeliverAsync(hook, n))
+            .ToList();
+        await Task.WhenAll(sends);
+        return sends.Count;
     }
+
+    /// <summary>Whether any webhook would take <paramref name="n"/>'s kind of notification.</summary>
+    public bool AnyWants(AppNotification n) =>
+        _options.Enabled && _store.All().Any(hook => _users.Find(hook.OwnerId) is { } owner && Wants(hook, owner, n));
 
     internal bool Wants(Webhook hook, WebUser owner, AppNotification n) =>
         hook.Enabled && !owner.Disabled && _options.MayAdd(owner) && n.IsFor(owner) && hook.Wants(n.Category);
@@ -122,12 +139,13 @@ public sealed class WebhookNotifier : IHostedService, IDisposable
     private async Task<(WebhookDelivery Delivery, bool Retry)> SendCoreAsync(Webhook hook, AppNotification n)
     {
         if (WebhookAddress.Problem(hook.Url, _options) is { } problem) return (new(DateTimeOffset.UtcNow, n.Title, null, problem), false);
-        if (_store.Secret(hook.Id) is not { } secret)
+        if (_store.Secret(hook.Id) is not { } secret || _store.Headers(hook.Id) is not { } headers)
             return (new(DateTimeOffset.UtcNow, n.Title, null, "It can't be read since the server's keys changed. Delete it and add it again."), false);
-        return await _client.SendAsync(hook, secret, n, _publicUrl, _stopping.Token);
+        return await _client.SendAsync(hook, secret, n, _publicUrl, _stopping.Token, headers);
     }
 
-    private void Record(string id, WebhookDelivery delivery)
+    /// <summary>Adds a delivery to the webhook's recent ones, for one sent elsewhere (<see cref="Audit.AuditLineSender"/>).</summary>
+    public void Record(string id, WebhookDelivery delivery)
     {
         var log = _log.GetOrAdd(id, _ => []);
         lock (log)

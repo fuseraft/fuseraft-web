@@ -1,0 +1,257 @@
+@implements IDisposable
+@inject ServerAudit ServerLog
+@inject fuseraft.Web.Services.AuditWitness Witness
+
+@* Several audit logs as one list, newest first: the Audit page's (every log) and a crew's (its changes and bots). *@
+
+@if (_checks is { } checks)
+{
+    var broken = checks.Where(c => !c.Check.Intact).ToList();
+    @foreach (var c in broken)
+    {
+        <div class="error-banner">
+            <strong>@c.Source</strong>: @(c.Check.Problem?.StartsWith("Couldn't read", StringComparison.Ordinal) == true ? "" : "the audit log was edited. ")@c.Check.Problem
+            @if (c.WitnessKey is not null && AuditChain.CanTrust(c.Check.Problem))
+            {
+                <button class="btn btn-sm" title="For a log you've looked at and accept, such as a bot that was removed and made again. Later checks start from this log."
+                        @onclick="() => TrustAsync(c)">Trust this log from now on</button>
+            }
+        </div>
+    }
+    <details class="audit-check small">
+        <summary class="muted">
+            @if (broken.Count == 0)
+            {
+                <span>✓ @checks.Count @(checks.Count == 1 ? "log" : "logs"), every chain intact</span>
+            }
+            else
+            {
+                <span>@(checks.Count - broken.Count) of @checks.Count logs intact</span>
+            }
+        </summary>
+        <ul class="audit-sources">
+            @foreach (var c in checks)
+            {
+                <li>
+                    <span class="@(c.Check.Intact ? "" : "text-err")">@(c.Check.Intact ? "✓" : "✕")</span>
+                    <button class="link-btn" title="Show only this log" @onclick="() => Apply(Query with { Source = c.SourceId })">@c.Source</button>
+                    <span class="muted">@c.Check.Lines @(c.Check.Lines == 1 ? "line" : "lines")@(c.Check.Head is { } h ? $", head {AuditChain.Short(h)}" : "")</span>
+                </li>
+            }
+        </ul>
+        <p class="muted">Each line carries the hash of the one before it, so an edited, removed or reordered line shows here. This
+            server keeps each bot log's last head, so a bot log cut short or rewritten since shows too.</p>
+    </details>
+}
+
+<div class="audit-filters">
+    <input class="input" type="search" placeholder="Search" aria-label="Search" value="@Query.Text"
+           @onchange="e => Apply(Query with { Text = e.Value?.ToString() })" />
+    <input class="input audit-person" placeholder="Person" aria-label="Person" value="@Query.Person"
+           @onchange="e => Apply(Query with { Person = e.Value?.ToString() })" />
+    <select class="input" aria-label="Category" value="@(Query.Category ?? "")"
+            @onchange="e => Apply(Query with { Category = e.Value?.ToString(), Event = null })">
+        <option value="">Everything</option>
+        @foreach (var c in AuditEvents.Categories)
+        {
+            <option value="@c">@CategoryLabel(c)</option>
+        }
+    </select>
+    @if (_sources.Count > 1)
+    {
+        <select class="input" aria-label="Log" value="@(Query.Source ?? "")"
+                @onchange="e => Apply(Query with { Source = e.Value?.ToString() })">
+            <option value="">Every log</option>
+            @foreach (var s in _sources)
+            {
+                <option value="@s.Id">@s.Label</option>
+            }
+        </select>
+    }
+    <label class="audit-date">From <input class="input" type="date" value="@Date(Query.From)"
+           @onchange="e => Apply(Query with { From = Day(e.Value) })" /></label>
+    <label class="audit-date">to <input class="input" type="date" value="@Date(Query.To)"
+           @onchange="e => Apply(Query with { To = Day(e.Value) })" /></label>
+    <label class="audit-problems"><input type="checkbox" checked="@Query.Problems"
+           @onchange="e => Apply(Query with { Problems = e.Value is true })" /> Only failed or denied</label>
+</div>
+<div class="audit-actions small">
+    @if (Query.Event is { } evt)
+    {
+        <span class="status-badge badge-muted">@AuditEvents.Label(evt) <button class="btn-icon" title="Show every event" @onclick="() => Apply(Query with { Event = null })">✕</button></span>
+    }
+    @if (!Query.IsEmpty) { <button class="btn btn-sm" @onclick="() => Apply(new AuditQuery())">Clear filters</button> }
+    @Actions
+</div>
+
+@if (_error is not null)
+{
+    <div class="error-banner">@_error</div>
+}
+else if (_rows is null)
+{
+    <p class="muted">Reading the logs…</p>
+}
+else if (_rows.Count == 0)
+{
+    <div class="empty-state"><p>@(Query.IsEmpty ? "Nothing has been recorded yet." : "Nothing matches these filters.")</p></div>
+}
+else
+{
+    var manyLogs = _sources.Count > 1 && Query.Source is null;
+    <div class="table-wrapper">
+        <table class="data-table audit-table">
+            <thead>
+                <tr><th>Time (UTC)</th><th>What</th><th>Who</th><th>To</th><th>Detail</th>@if (manyLogs) { <th>Log</th> }<th>From</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var e in _rows)
+                {
+                    <tr @key="(e.SourceId, e.Seq)">
+                        <td class="nowrap mono small" title="Line @e.Seq of @e.Source">@e.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td class="nowrap">
+                            <button class="status-badge @(e.Outcome == "ok" ? (e.Category == AuditEvents.Bot ? BotAuditText.BadgeClass(e.Event) : "badge-muted") : "badge-err") audit-event"
+                                    title="@($"{e.Category} / {e.Event}: show only these")" @onclick="() => Apply(Query with { Category = e.Category, Event = e.Event })">
+                                @AuditEvents.Label(e.Event)
+                            </button>
+                        </td>
+                        <td class="nowrap">
+                            @if (e.Actor is { } actor)
+                            {
+                                <button class="link-btn" title="Show only what involves @actor" @onclick="() => Apply(Query with { Person = actor })">@actor</button>
+                            }
+                            <span class="muted small audit-via">@AuditEvents.ViaLabel(e.Via)</span>
+                        </td>
+                        <td>
+                            @if (e.Target is { } target)
+                            {
+                                <button class="link-btn" title="Show only what involves @target" @onclick="() => Apply(Query with { Person = target })">@target</button>
+                            }
+                        </td>
+                        <td class="audit-detail">@e.Detail</td>
+                        @if (manyLogs)
+                        {
+                            <td class="small">
+                                <button class="link-btn muted" title="Show only this log" @onclick="() => Apply(Query with { Source = e.SourceId })">@e.Source</button>
+                            </td>
+                        }
+                        <td class="nowrap mono small">@e.Address</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (_timeline?.More == true)
+    {
+        <button class="btn audit-older" disabled="@_loading" @onclick="LoadOlderAsync">Load older</button>
+    }
+}
+
+@code {
+    private const int PageSize = 100;
+
+    /// <summary>The logs to show, read again each time the filters change.</summary>
+    [Parameter, EditorRequired] public Func<CancellationToken, Task<IReadOnlyList<IAuditSource>>> Sources { get; set; } = default!;
+    [Parameter] public AuditQuery Query { get; set; } = new();
+    [Parameter] public EventCallback<AuditQuery> QueryChanged { get; set; }
+    /// <summary>Shown beside the filters, such as export links.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private IReadOnlyList<IAuditSource> _sources = [];
+    private List<AuditSourceCheck>? _checks;
+    private AuditTimeline? _timeline;
+    private List<AuditRow>? _rows;
+    private AuditQuery? _shown;
+    private bool _loading;
+    private string? _error;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override void OnInitialized()
+    {
+        if (RendererInfo.IsInteractive) ServerLog.Recorded += OnRecorded;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_shown == Query) return;
+        _shown = Query;
+        _error = null;
+        try
+        {
+            var sources = await Sources(_cts.Token);
+            var checks  = await Task.WhenAll(sources.Select(s => s.CheckAsync(_cts.Token)));
+            var timeline = new AuditTimeline(sources, Query);
+            var rows = await timeline.NextAsync(PageSize, _cts.Token);
+            if (_shown != Query) return;
+            (_sources, _checks, _timeline, _rows) = (sources, [.. checks], timeline, [.. rows]);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or IOException)
+        {
+            _error = ex.Message;
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task LoadOlderAsync()
+    {
+        if (_timeline is null || _rows is null) return;
+        _loading = true;
+        try { _rows.AddRange(await _timeline.NextAsync(PageSize, _cts.Token)); }
+        catch (OperationCanceledException) { }
+        finally { _loading = false; }
+    }
+
+    private void OnRecorded(ServerAuditEntry e)
+    {
+        if (_sources.OfType<ServerAuditSource>().FirstOrDefault(s => s.Accepts(e)) is not { } source) return;
+        var row = AuditRow.Of(e, source.Id, source.Label);
+        if (!Query.Matches(row)) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_rows is null || _rows.Any(r => r.SourceId == row.SourceId && r.Seq >= row.Seq)) return;
+            _rows.Insert(0, row);
+            StateHasChanged();
+        });
+    }
+
+    private async Task TrustAsync(AuditSourceCheck c)
+    {
+        if (c.WitnessKey is null || _checks is null) return;
+        Witness.Forget(c.WitnessKey);
+        Witness.Saw(c.WitnessKey, c.Check with { Intact = true, Problem = null });
+        if (_sources.FirstOrDefault(s => s.Id == c.SourceId) is { } source)
+        {
+            var i = _checks.IndexOf(c);
+            if (i >= 0) _checks[i] = await source.CheckAsync(_cts.Token);
+        }
+    }
+
+    private Task Apply(AuditQuery query) => QueryChanged.InvokeAsync(query);
+
+    private static string Date(DateOnly? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    private static DateOnly? Day(object? value) =>
+        DateOnly.TryParseExact(value?.ToString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+
+    private static string CategoryLabel(string category) => category switch
+    {
+        AuditEvents.Auth     => "Sign-ins",
+        AuditEvents.User     => "Accounts",
+        AuditEvents.Invite   => "Invites",
+        AuditEvents.Approval => "Approvals",
+        AuditEvents.Settings => "Settings",
+        AuditEvents.Crew     => "Crews",
+        AuditEvents.Daemon   => "Daemons",
+        AuditEvents.Audit    => "This log",
+        AuditEvents.Bot      => "Bots",
+        _                    => category,
+    };
+
+    public void Dispose()
+    {
+        ServerLog.Recorded -= OnRecorded;
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

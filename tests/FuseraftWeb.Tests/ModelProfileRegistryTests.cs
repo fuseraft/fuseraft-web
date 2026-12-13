@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using Microsoft.Extensions.Options;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services;
@@ -30,7 +31,7 @@ public sealed class ModelProfileRegistryTests : IDisposable
         if (OperatingSystem.IsWindows()) return;
         var bob = User();
 
-        await Registry(sandboxed: true).For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Claude" }, "sk-bob");
+        await Registry(sandboxed: true).For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Claude" }, "sk-bob", AuditActor.System);
 
         Assert.False(File.Exists(Path.Combine(bob.Home, "model-profiles.json")));
         Assert.False(Directory.Exists(Path.Combine(bob.Home, "profile-keys")));
@@ -43,7 +44,7 @@ public sealed class ModelProfileRegistryTests : IDisposable
     {
         if (OperatingSystem.IsWindows()) return;
         var bob = User();
-        await Registry(sandboxed: false).For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Claude" }, "sk-bob");
+        await Registry(sandboxed: false).For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Claude" }, "sk-bob", AuditActor.System);
         var planted = Path.Combine(_data, "planted.json");
         File.WriteAllText(planted, "[]");
         File.Move(Path.Combine(bob.Home, "profile-keys", "p1"), Path.Combine(_data, "p1-key"));
@@ -61,8 +62,30 @@ public sealed class ModelProfileRegistryTests : IDisposable
     {
         var admin = User(admin: true);
 
-        await Registry(sandboxed: true).For(admin).SaveAsync(new ModelProfile { Id = "p1", Name = "Claude" }, null);
+        await Registry(sandboxed: true).For(admin).SaveAsync(new ModelProfile { Id = "p1", Name = "Claude" }, null, AuditActor.System);
 
         Assert.True(File.Exists(Path.Combine(admin.Home, "model-profiles.json")));
+    }
+
+    [Fact]
+    public async Task Saves_and_deletes_are_recorded_and_the_key_never_is()
+    {
+        var audit    = new ServerAudit(Path.Combine(_data, "audit.jsonl"));
+        var registry = new ModelProfileRegistry(new Sandbox(Options.Create(new SandboxOptions())),
+            Options.Create(new WebOptions { DataDirectory = _data }), audit) { UseKeychain = false };
+        var profiles = registry.For(User());
+        var by       = new AuditActor("bob1", "bob", "web");
+
+        await profiles.SaveAsync(new ModelProfile { Id = "p1", Name = "Claude", Provider = "anthropic", ModelId = "claude-sonnet-5-5" }, "sk-MARKER", by);
+        await profiles.SaveAsync(new ModelProfile { Id = "p1", Name = "Claude", Provider = "anthropic", ModelId = "claude-opus-5-5" }, null, by);
+        await profiles.DeleteAsync("p1", by);
+        await profiles.DeleteAsync("p1", by);
+
+        var entries = audit.Read();
+        Assert.Equal(["modelProfileSaved", "modelProfileSaved", "modelProfileDeleted"], entries.Select(e => e.Event));
+        Assert.Equal("anthropic claude-sonnet-5-5, a key", entries[0].Detail);
+        Assert.Equal("anthropic claude-opus-5-5, the key kept", entries[1].Detail);
+        Assert.All(entries, e => Assert.Equal(("bob", "Claude"), (e.Actor, e.Target)));
+        Assert.DoesNotContain("MARKER", File.ReadAllText(audit.Path));
     }
 }

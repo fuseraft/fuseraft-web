@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using Microsoft.Extensions.Logging.Abstractions;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services;
@@ -272,10 +273,10 @@ public sealed class SessionHostServiceTests : IDisposable
         var pending = _broker.GetPending(id).Single();
         Assert.Empty(_broker.GetPending(carol));
 
-        _broker.Respond(carol, pending.Id, true);
+        _broker.Respond(carol, AuditActor.System, pending.Id, true);
         Assert.Single(_broker.GetPending(bob)); // carol's answer was ignored
 
-        _broker.Respond(bob, pending.Id, false);
+        _broker.Respond(bob, AuditActor.System, pending.Id, false);
         await Wait.UntilAsync(() => bridge.InputLines.Length == 1, "the answer");
         Assert.Equal("""{"type":"approval_response","approved":false}""", bridge.InputLines[0]);
     }
@@ -296,7 +297,7 @@ public sealed class SessionHostServiceTests : IDisposable
     public async Task Start_HandsTheOwnersProfileKeysToTheProcessOnly()
     {
         var profiles = new ModelProfileRegistry { UseKeychain = false };
-        await profiles.For(Alice).SaveAsync(new fuseraft.Web.Models.ModelProfile { Id = "p1", Name = "x", ModelId = "m" }, "sk-alice");
+        await profiles.For(Alice).SaveAsync(new fuseraft.Web.Models.ModelProfile { Id = "p1", Name = "x", ModelId = "m" }, "sk-alice", AuditActor.System);
         _cli.Bridges.Enqueue(new FakeBridge().Send(Ready()));
         _cli.Responses["sessions --all --json"] = EmptyHistory;
         var host = new SessionHostService(_cli, _broker, _accounts.Store, profiles, NullLogger<SessionHostService>.Instance);
@@ -331,7 +332,7 @@ public sealed class SessionHostServiceTests : IDisposable
         await Wait.UntilAsync(() => _broker.GetPending(bob).Count == 1, "the open approval");
         Assert.Contains(session.SnapshotEvents(), e => e.Message?.Content == "halfway");
 
-        _broker.Respond(bob, _broker.GetPending(bob).Single().Id, true);
+        _broker.Respond(bob, AuditActor.System, _broker.GetPending(bob).Single().Id, true);
         await Wait.UntilAsync(() => bridge.InputLines.Length == 1, "the answer");
     }
 

@@ -230,7 +230,7 @@ else if (_settings.Count > 0)
         _saved  = null;
         try
         {
-            var saved = await Settings.SetAsync(key, value);
+            var saved = await Settings.SetAsync(key, value, Current.Actor);
             _settings = [.. _settings.Select(x => x.Key == key ? saved : x)];
             _drafts[key] = saved.Value ?? "";
             _errors.Remove(key);

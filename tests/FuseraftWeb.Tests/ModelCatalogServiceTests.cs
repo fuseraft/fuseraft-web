@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services;
 using fuseraft.Web.Services.Cli;
@@ -35,7 +36,7 @@ public sealed class ModelCatalogServiceTests : IDisposable
     [Fact]
     public async Task List_WithNoKeyTyped_UsesTheProfilesSavedKey()
     {
-        await _profiles.SaveAsync(new ModelProfile { Id = "p1", Name = "x", ModelId = "grok-4", Provider = "xai" }, "sk-saved");
+        await _profiles.SaveAsync(new ModelProfile { Id = "p1", Name = "x", ModelId = "grok-4", Provider = "xai" }, "sk-saved", AuditActor.System);
         _cli.Responses["models --json --provider xai"] = Listing;
 
         await Catalog.ListAsync("xai", null, "", profileId: "p1");

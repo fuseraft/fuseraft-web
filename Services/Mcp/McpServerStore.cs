@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -21,7 +22,8 @@ public sealed record McpServer
 /// <c>&lt;data&gt;/mcp-servers.json</c>: the MCP servers admins add on the MCP servers page, handed to every fuseraft
 /// this server starts (<see cref="Environment"/>). Tokens are encrypted with the server's data-protection keys.
 /// </summary>
-public sealed partial class McpServerStore(string path, IDataProtectionProvider protection, ILogger<McpServerStore>? logger = null)
+public sealed partial class McpServerStore(string path, IDataProtectionProvider protection, ILogger<McpServerStore>? logger = null,
+    ServerAudit? audit = null)
 {
     /// <summary>The first fuseraft that reads <c>FUSERAFT_MCP_SERVERS</c>; older ones ignore it.</summary>
     public static readonly Version MinimumCliVersion = new(1, 24, 0);
@@ -54,7 +56,7 @@ public sealed partial class McpServerStore(string path, IDataProtectionProvider 
     }
 
     /// <summary>Adds a server; throws <see cref="ArgumentException"/> with what's wrong with it.</summary>
-    public McpServer Add(string name, string url, string? token, string? addedBy)
+    public McpServer Add(string name, string url, string? token, AuditActor by)
     {
         name = name.Trim();
         url  = url.Trim();
@@ -68,45 +70,56 @@ public sealed partial class McpServerStore(string path, IDataProtectionProvider 
                 Name    = name,
                 Url     = url,
                 Token   = Protect(token),
-                AddedBy = addedBy,
+                AddedBy = by.Name,
                 AddedAt = DateTimeOffset.UtcNow,
             };
             Servers.Add(saved);
             Save();
+            audit?.Record(AuditEvents.Settings, AuditEvents.McpServerAdded, by, name, $"{Host(url)}{(string.IsNullOrEmpty(token) ? "" : ", with a token")}");
             return View(saved);
         }
     }
 
     /// <summary>Changes a server's URL, and its token unless <paramref name="token"/> is null ("" removes it).</summary>
-    public void Update(string id, string url, string? token)
+    public void Update(string id, string url, string? token, AuditActor by)
     {
         url = url.Trim();
         lock (_lock)
         {
             var s = Servers.FirstOrDefault(x => x.Id == id) ?? throw new ArgumentException("That MCP server is gone.");
             Check(s.Name, url, exceptId: id);
+            List<string> what = [];
+            if (s.Url != url) what.Add($"address to {Host(url)}");
+            if (token is not null) what.Add(token.Length == 0 ? "token removed" : "token changed");
             s.Url = url;
             if (token is not null) s.Token = Protect(token);
             Save();
+            if (what.Count > 0) audit?.Record(AuditEvents.Settings, AuditEvents.McpServerChanged, by, s.Name, string.Join(", ", what));
         }
     }
 
-    public void SetEnabled(string id, bool enabled)
+    /// <summary>The host of an address, for the audit log: a URL can carry its own secret (Slack's webhooks do), so the rest is left out.</summary>
+    internal static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Authority.Split('@')[^1] : "an address";
+
+    public void SetEnabled(string id, bool enabled, AuditActor by)
     {
         lock (_lock)
         {
             if (Servers.FirstOrDefault(x => x.Id == id) is not { } s || s.Enabled == enabled) return;
             s.Enabled = enabled;
             Save();
+            audit?.Record(AuditEvents.Settings, AuditEvents.McpServerChanged, by, s.Name, enabled ? "turned on" : "turned off");
         }
     }
 
-    public void Delete(string id)
+    public void Delete(string id, AuditActor by)
     {
         lock (_lock)
         {
-            if (Servers.RemoveAll(x => x.Id == id) == 0) return;
+            if (Servers.FirstOrDefault(x => x.Id == id) is not { } s) return;
+            Servers.Remove(s);
             Save();
+            audit?.Record(AuditEvents.Settings, AuditEvents.McpServerRemoved, by, s.Name);
         }
     }
 

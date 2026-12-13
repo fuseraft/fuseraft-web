@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using fuseraft.Web.Models;
+using fuseraft.Web.Services.Audit;
 using fuseraft.Web.Services.Cli;
 using fuseraft.Web.Services.Users;
 
@@ -66,8 +67,8 @@ public sealed class CrewHost(CrewStore crews, FuseraftCli cli, IOptions<WebOptio
     }
 
     /// <summary>The crew's bots, for <paramref name="user"/>, with what they may do checked by their role.</summary>
-    public async Task<BotService> BotsAsync(Crew crew, Func<WebUser> user) =>
-        new(await CliAsync(crew), WorkspaceAccess.For(Account(crew)), new CrewGate(crews, crew.Id, user));
+    public async Task<BotService> BotsAsync(Crew crew, Func<WebUser> user, Func<AuditActor>? actor = null) =>
+        new(await CliAsync(crew), WorkspaceAccess.For(Account(crew)), new CrewGate(crews, crew.Id, user, actor));
 
     /// <summary>
     /// Makes <paramref name="profile"/> the model the crew's bots run on, and writes it into the crew home's settings, so a
@@ -77,8 +78,8 @@ public sealed class CrewHost(CrewStore crews, FuseraftCli cli, IOptions<WebOptio
     {
         var profiles = Profiles(crew.Id);
         foreach (var old in (await profiles.ListAsync()).Where(p => p.Id != profile.Id))
-            await profiles.DeleteAsync(old.Id);
-        await profiles.SaveAsync(profile, apiKey);
+            await profiles.DeleteAsync(old.Id, AuditActor.System);
+        await profiles.SaveAsync(profile, apiKey, AuditActor.System);
 
         var home = cli.ForHome(crews.Home(crew.Id));
         await home.RunAsync("settings", "set", "provider.modelId", profile.ModelId);
@@ -92,7 +93,7 @@ public sealed class CrewHost(CrewStore crews, FuseraftCli cli, IOptions<WebOptio
     public async Task ForgetAsync(string crewId)
     {
         var profiles = Profiles(crewId);
-        foreach (var p in await profiles.ListAsync()) await profiles.DeleteAsync(p.Id);
+        foreach (var p in await profiles.ListAsync()) await profiles.DeleteAsync(p.Id, AuditActor.System);
         _profiles.TryRemove(crewId, out _);
         _ticks.TryRemove(crewId, out _);
     }

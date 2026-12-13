@@ -1,3 +1,4 @@
+using fuseraft.Web.Services.Audit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using fuseraft.Web.Models;
@@ -114,7 +115,7 @@ public sealed class NotificationServiceTests : IDisposable
     public async Task Chat_RepliesAndQuestions_AreTheOwners()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge().Send(Ready());
         _cli.Bridges.Enqueue(bridge);
         await _repl.CreateSessionAsync(bob, "p1", "", "/w");
@@ -133,7 +134,7 @@ public sealed class NotificationServiceTests : IDisposable
     public async Task Chat_WhoseProcessDies_IsAFailure()
     {
         var bob = _accounts.Add("bob", roots: ["/w"]);
-        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob");
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
         var bridge = new FakeBridge().Send(Ready());
         _cli.Bridges.Enqueue(bridge);
         await _repl.CreateSessionAsync(bob, "p1", "", "/w");
@@ -166,7 +167,7 @@ public sealed class NotificationServiceTests : IDisposable
     public void ScheduledJob_NotifiesOfTheOutcomesItsOwnerChose(ScheduleAlert? alert, int exitCode, NotificationKind? expected)
     {
         var bob = _accounts.Add("bob");
-        if (alert is { } a) _accounts.Store.Update(bob.Id, u => u.ScheduleAlerts["nightly"] = a);
+        if (alert is { } a) _accounts.Store.Update(bob.Id, u => u.ScheduleAlerts["nightly"] = a, AuditActor.System);
 
         var n = NotificationService.For(_accounts.Store.Find(bob.Id)!,
             new WireScheduledJob { Name = "nightly", Task = "audit", LastExitCode = exitCode });
