@@ -57,6 +57,17 @@ jobs:
       - name: Pack
         run: ./build.sh pack ${{ matrix.rid }}
 
+      # The package carries its own .NET runtime, so it must be the latest .NET 10 patch.
+      - name: Check bundled .NET runtime is current
+        run: |
+          latest=$(curl -fsSL https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json | jq -r '."latest-runtime"')
+          bundled=$(grep -rhaoE 'Microsoft\.NETCore\.App\.Runtime\.${{ matrix.rid }}/[0-9.]+' artifacts/publish/${{ matrix.rid }} | head -1 | cut -d/ -f2)
+          echo "bundled .NET runtime: ${bundled:-unknown}, latest: $latest"
+          if [ "$bundled" != "$latest" ]; then
+            echo "::error::The package bundles .NET runtime ${bundled:-unknown}, but $latest is the latest .NET 10 patch."
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
           name: fuseraft-web-${{ matrix.rid }}
