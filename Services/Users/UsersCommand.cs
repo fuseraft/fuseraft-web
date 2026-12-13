@@ -26,7 +26,7 @@ public static class UsersCommand
             .Build();
         var web   = config.GetSection("Fuseraft").Get<WebOptions>() ?? new WebOptions();
         var store = new UserStore(Options.Create(web),
-            Options.Create(config.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions()), ServerAudit.For(web));
+            Options.Create(config.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions()), ServerAudit.For(web, AuditConfig.For(config, web)));
         try
         {
             return Execute(store, args, Console.Out);

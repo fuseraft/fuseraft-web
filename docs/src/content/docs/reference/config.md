@@ -31,6 +31,10 @@ secrets in the environment rather than the file.
 | `ASPNETCORE_URLS` | `http://localhost:5000` | Where to listen |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `false` | Trust `X-Forwarded-*` from a [reverse proxy](/fuseraft-web/deploy/reverse-proxy/). Only set it behind one |
 
+Admins can change the `Fuseraft:Audit:*` settings other than `Directory` and `GroupReadable` on the
+Audit page, with no restart. One set here wins and can't be changed there; see
+[Settings](/fuseraft-web/guides/audit/#settings).
+
 ## Accounts
 
 | Key | Default | |
