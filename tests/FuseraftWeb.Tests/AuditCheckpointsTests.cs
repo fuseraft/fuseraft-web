@@ -61,11 +61,11 @@ public sealed class AuditCheckpointsTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch { }
     }
 
-    private AuditCheckpoints Checkpoints(DateTimeOffset? now = null, AuditOptions? audit = null, bool smtp = false) => new(
+    private AuditCheckpoints Checkpoints(DateTimeOffset? now = null, AuditOptions? audit = null, bool smtp = false, AuditConfig? config = null) => new(
         _sources, _notifier, _email,
         Options.Create(smtp ? new EmailOptions { Host = "smtp.example.com", From = "fuseraft@example.com" } : new EmailOptions()),
-        Options.Create(new WebOptions { DataDirectory = _dir, Audit = audit ?? new AuditOptions(), PublicUrl = "https://fuseraft.example.com" }),
-        NullLogger<AuditCheckpoints>.Instance)
+        Options.Create(new WebOptions { DataDirectory = _dir, PublicUrl = "https://fuseraft.example.com" }),
+        config ?? AuditConfig.Fixed(audit ?? new AuditOptions()), NullLogger<AuditCheckpoints>.Instance)
     {
         Now = () => now ?? T0,
     };
@@ -248,5 +248,19 @@ public sealed class AuditCheckpointsTests : IDisposable
             lock (Sent) Sent.Add((to, subject, body));
             return Task.CompletedTask;
         }
+    }
+
+    [Fact]
+    public void Checkpoint_emails_follow_an_admins_change_without_a_restart()
+    {
+        var config = new AuditConfig(new AuditOptions(), [], null);
+        var checkpoints = Checkpoints(smtp: true, config: config);
+        Assert.False(checkpoints.EmailOn);
+
+        config.Update(o => { o.CheckpointEmail = "auditor@example.com"; o.CheckpointEmailMinutes = 30; },
+            new AuditActor("a1", "alice", "web", null), null);
+
+        Assert.True(checkpoints.EmailOn);
+        Assert.Equal(30, checkpoints.EmailMinutes);
     }
 }

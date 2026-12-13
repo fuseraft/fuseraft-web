@@ -81,6 +81,7 @@ public static class AuditEvents
 
     public const string Exported = "exported";
     public const string Pruned   = "pruned";
+    public const string SettingsChanged = "auditSettingsChanged";
 
     /// <summary>How someone reached the server, in words.</summary>
     public static string ViaLabel(string? via) => via switch
@@ -150,6 +151,7 @@ public static class AuditEvents
         DaemonUsersChanged    => "Daemon users changed",
         Exported              => "Log exported",
         Pruned                => "Old log files deleted",
+        SettingsChanged       => "Audit settings changed",
         "wake"                => "Woke",
         "wakeEnd"             => "Wake ended",
         "allowed"             => "Allowed",
@@ -214,9 +216,13 @@ public sealed record ServerAuditEntry
 /// </summary>
 /// <param name="rotateBytes">Start a new file once the current one is this big; 0 never does.</param>
 /// <param name="groupReadable">Make the files readable by the server account's group, for a log forwarder.</param>
+/// <param name="config">The settings in force, read at each write so an admin's change applies at once; overrides the two above.</param>
 public sealed class ServerAudit(string path, bool recordAddresses = true, ILogger<ServerAudit>? log = null, long rotateBytes = 0,
-    bool groupReadable = false)
+    bool groupReadable = false, AuditConfig? config = null)
 {
+    private bool RecordAddresses => config?.Current.RecordAddresses ?? recordAddresses;
+    private long RotateBytes => config is { } c ? (long)c.Current.RotateMb * 1024 * 1024 : rotateBytes;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy   = JsonNamingPolicy.CamelCase,
@@ -231,10 +237,9 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
     /// <summary>Every file's size together, which changes with every entry: a cheap key for something read from it.</summary>
     public long Length => Files().Sum(f => new FileInfo(f).Length);
 
-    /// <summary>The log in <c>Fuseraft:Audit:Directory</c>, or else <paramref name="web"/>'s data directory.</summary>
-    public static ServerAudit For(WebOptions web, ILogger<ServerAudit>? log = null) =>
-        new(System.IO.Path.Combine(web.Audit.ResolvedDirectory(web), "audit.jsonl"), web.Audit.RecordAddresses, log,
-            (long)web.Audit.RotateMb * 1024 * 1024, web.Audit.GroupReadable);
+    /// <summary>The log in <c>Fuseraft:Audit:Directory</c>, or else <paramref name="web"/>'s data directory, written with <paramref name="config"/>'s settings.</summary>
+    public static ServerAudit For(WebOptions web, AuditConfig config, ILogger<ServerAudit>? log = null) =>
+        new(System.IO.Path.Combine(web.Audit.ResolvedDirectory(web), "audit.jsonl"), log: log, groupReadable: web.Audit.GroupReadable, config: config);
 
     private string Folder => System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!;
 
@@ -267,12 +272,13 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
     internal Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
 
     /// <summary>Records one event, chained to the last. Never throws: a log that can't be written mustn't stop a sign-in.</summary>
+    /// <param name="withAddress">Overrides the setting for this line.</param>
     public ServerAuditEntry? Record(string category, string evt, AuditActor by, string? target = null, string? detail = null,
-        string outcome = "ok", string? scope = null) =>
+        string outcome = "ok", string? scope = null, bool? withAddress = null) =>
         Write(new ServerAuditEntry
         {
             Category = category, Event = evt, Outcome = outcome,
-            ActorId = by.UserId, Actor = by.Name, Via = by.Via, Address = recordAddresses ? by.Address : null,
+            ActorId = by.UserId, Actor = by.Name, Via = by.Via, Address = (withAddress ?? RecordAddresses) ? by.Address : null,
             Target = target, Detail = Clip(detail), Scope = scope,
         });
 
@@ -284,7 +290,7 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
         {
             using var _ = Lock();
             var (seq, prev) = Tail();
-            if (rotateBytes > 0 && File.Exists(path) && new FileInfo(path).Length >= rotateBytes) Rotate();
+            if (RotateBytes is var limit && limit > 0 && File.Exists(path) && new FileInfo(path).Length >= limit) Rotate();
             entry = entry with { Seq = seq + 1, Prev = prev, Hash = "" };
             var (line, hash) = AuditChain.Seal(JsonSerializer.Serialize(entry, Json));
             var created = !File.Exists(path);
@@ -423,7 +429,7 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
         var recorded = Write(new ServerAuditEntry
         {
             Category = AuditEvents.Audit, Event = AuditEvents.Pruned,
-            ActorId = by.UserId, Actor = by.Name, Via = by.Via, Address = recordAddresses ? by.Address : null,
+            ActorId = by.UserId, Actor = by.Name, Via = by.Via, Address = RecordAddresses ? by.Address : null,
             Target = $"lines {gone[0].FirstSeq}–{last.Seq}",
             Detail = Clip($"{gone.Count} file{(gone.Count == 1 ? "" : "s")} ({string.Join(", ", gone.Select(g => g.Name))}), " +
                           $"ending with head {last.Hash}{(intact ? "" : "; the log wasn't intact when they were deleted")}"),

@@ -9,7 +9,8 @@ description: The data directory, the key-encryption certificate, fuseraft homes 
   of them; the chain runs across the files, and a missing file breaks the check from the next one on
   unless it was [deleted from the Audit page](/fuseraft-web/guides/audit/#deleting-old-files). The heads
   the server last saw of each bot's log are in `audit-heads.json`, and where checkpoints and lines last
-  went are in `audit-checkpoints.json`, `audit-webhook-lines.json` and `audit-forwarded`. Restoring an
+  went are in `audit-checkpoints.json`, `audit-webhook-lines.json` and `audit-forwarded`, and the
+  settings admins changed on the Audit page in `audit-settings.json`. Restoring an
   older copy of the log makes the heads sent off the server since go missing from it, which is the
   point: keep the backups' dates, so a gap can be explained.
 - **To encrypt `keys/` too,** give fuseraft-web a certificate kept somewhere else, such as a systemd credential or a mounted secret, so a copy of the data directory alone can't forge sign-ins or decrypt daemon tokens:

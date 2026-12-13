@@ -2418,3 +2418,9 @@ kbd {
 .webhook-headers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
 .webhook-header-form { display: flex; gap: 6px; flex-basis: 100%; }
 .webhook-header-form .input { max-width: 220px; }
+.audit-settings { margin: 0 0 12px; }
+.audit-settings .card { margin-top: 8px; max-width: 760px; }
+.audit-settings-grid { display: grid; gap: 10px; margin-bottom: 10px; }
+.audit-settings-grid label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.audit-settings-grid .input { max-width: 320px; }
+.audit-settings-grid .input-num { width: 90px; }

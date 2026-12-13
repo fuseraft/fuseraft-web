@@ -18,7 +18,7 @@ public sealed class AuditForwarderTests : IDisposable
     }
 
     private AuditForwarder Forwarder(string? forward = "stdout") =>
-        new(_audit, new AuditOptions { Forward = forward }, Path.Combine(_dir, "audit-forwarded"), _out, NullLogger<AuditForwarder>.Instance)
+        new(_audit, AuditConfig.Fixed(new AuditOptions { Forward = forward }), Path.Combine(_dir, "audit-forwarded"), _out, NullLogger<AuditForwarder>.Instance)
         {
             Poll = TimeSpan.FromHours(1),
         };

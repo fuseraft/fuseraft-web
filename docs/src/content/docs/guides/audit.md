@@ -38,6 +38,8 @@ is merged in: every person's bots on this server, every crew's, and the bots on 
 [daemon](/fuseraft-web/guides/daemons/) (the last 500 lines of each, which is what a daemon serves).
 A bot's line shows what its rules allowed, asked about or refused, and who answered.
 
+![The Audit page: an admin's webhook and settings changes, two failed sign-ins from an unknown address, and people signing in, each with the address it came from](../../../assets/audit/audit-page.png)
+
 Search it, or narrow it to one log, one person (who did something or had it done to them), a kind of
 event, a range of days (UTC), or only what failed or was denied. Click a name, an event or a log to
 filter by it. The filters are in the page's address, so a view can be linked. The server's new lines
@@ -50,6 +52,8 @@ chain can't be accepted, because it fails again until the file is put right.
 
 Everyone sees their own sign-ins, sign-ins tried in their name, and changes to their account under
 **Recent activity** on the Account page.
+
+![Recent activity on the Account page: a sign-in, a failed sign-in with the wrong password, and the account being created](../../../assets/audit/account-activity.png)
 
 ## Log files
 
@@ -198,6 +202,8 @@ Best when the collector takes HTTP, such as Splunk's HTTP Event Collector (HEC).
    signature headers and a few others) can't be set.
 3. Tick **every line of the audit log**. Only admins have this option, and not for the Slack format.
 
+![A JSON lines webhook for Splunk with audit checkpoints and every line of the audit log ticked, and an Authorization header whose value is hidden](../../../assets/audit/webhook-audit.png)
+
 The webhook then gets every line of the server's log, exactly as written, in order, from the oldest
 line kept. Lines go out as they're written, up to 500 in a request, one JSON object per line. When
 the collector is down or refuses them, they're sent again after 5 seconds, 30 seconds, 2 minutes,
@@ -242,6 +248,20 @@ logging driver or journald the lines reach the collector too. The server's own l
 in the same stream, so filter on the lines' fields, such as `hash`.
 
 ## Settings
+
+An admin can change most of these on the Audit page, under **Settings**, and the change applies at
+once, with no restart. It's saved in `audit-settings.json` in the data directory, and each change is
+recorded in the log with what it was and what it became, so it reaches a webhook taking every line
+and the next checkpoint like any other line.
+
+A setting given in the server's configuration (`appsettings.json` or an environment variable such as
+`Fuseraft__Audit__CheckpointMinutes`) wins: the page shows it as **set by the server** and won't
+change it. Pin the ones an admin account mustn't be able to turn off, such as checkpoints, so a
+stolen admin password can't quietly stop the copies kept off the server.
+
+`Directory` and `GroupReadable` are set only in the configuration.
+
+![The audit settings panel: address recording on, checkpoints to webhooks every 60 minutes, heads emailed to security@example.com daily, and a new file every 50 MB](../../../assets/audit/audit-settings.png)
 
 | Setting | Default | |
 |---|---|---|

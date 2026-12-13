@@ -4,6 +4,7 @@
 @inject NavigationManager Nav
 @inject AuditSources Sources
 @inject AuditCheckpoints Checkpoints
+@inject AuditConfig Config
 @inject IOptions<WebOptions> Web
 @using Microsoft.Extensions.Options
 
@@ -21,7 +22,7 @@
         started. See the server's log for why.</div>
 }
 
-@if (!Checkpoints.WebhooksOn && !Checkpoints.EmailOn && !Web.Value.Audit.ForwardsToStdout)
+@if (!Checkpoints.WebhooksOn && !Checkpoints.EmailOn && !Config.Current.ForwardsToStdout)
 {
     <div class="warn-banner audit-anchors">Nothing off this server holds these logs' heads, so someone who can write its data folder
         could rewrite a log without it showing. Turn on <a href="/webhooks">audit checkpoints</a> for a webhook, or set
@@ -39,7 +40,7 @@ else
         {
             <span>heads by email @Sent(Checkpoints.LastEmail, "address")</span>
         }
-        @if (Web.Value.Audit.ForwardsToStdout)
+        @if (Config.Current.ForwardsToStdout)
         {
             <span>every line of this server's log, printed to standard output</span>
         }
@@ -49,6 +50,43 @@ else
         }
     </p>
 }
+
+<details class="audit-settings" open="@(_settingsMessage is not null)">
+    <summary class="muted small">Settings</summary>
+    <div class="card"><div class="card-body">
+        @if (_settingsMessage is { } message)
+        {
+            <div class="@(_settingsSaved ? "form-hint" : "error-banner")">@message</div>
+        }
+        <div class="audit-settings-grid">
+            <label class="audit-check">
+                <input type="checkbox" @bind="_edit.RecordAddresses" disabled="@Locked("RecordAddresses")" />
+                Record the address each sign-in and change came from @Pinned("RecordAddresses")
+            </label>
+            <label>Send the heads to webhooks with audit checkpoints on every
+                <input class="input input-num" type="number" min="0" @bind="_edit.CheckpointMinutes" disabled="@Locked("CheckpointMinutes")" />
+                minutes (0 never) @Pinned("CheckpointMinutes")</label>
+            <label>Email the heads to
+                <input class="input" placeholder="auditor@example.com, …" @bind="_edit.CheckpointEmail" disabled="@Locked("CheckpointEmail")" />
+                @Pinned("CheckpointEmail")</label>
+            <label>every
+                <input class="input input-num" type="number" min="0" @bind="_edit.CheckpointEmailMinutes" disabled="@Locked("CheckpointEmailMinutes")" />
+                minutes @Pinned("CheckpointEmailMinutes")</label>
+            <label class="audit-check">
+                <input type="checkbox" checked="@_edit.ForwardsToStdout" disabled="@Locked("Forward")"
+                       @onchange="SetForward" />
+                Print every line of this server's log to standard output @Pinned("Forward")
+            </label>
+            <label>Start a new file at
+                <input class="input input-num" type="number" min="0" @bind="_edit.RotateMb" disabled="@Locked("RotateMb")" />
+                MB (0 keeps one file) @Pinned("RotateMb")</label>
+        </div>
+        <p class="muted small">The log is in <code>@Web.Value.Audit.ResolvedDirectory(Web.Value)</code>@GroupNote.
+            Where it's kept, and whether its group may read it, are set only in the server's configuration.
+            Every change here is recorded in the log.</p>
+        <button class="btn btn-sm btn-primary" @onclick="SaveSettings">Save</button>
+    </div></div>
+</details>
 
 @{ var segments = Log.Segments(); }
 @if (segments.Count > 0)
@@ -126,6 +164,41 @@ else
     }
 
     private string? _confirm, _pruneError;
+    private AuditOptions _edit = new();
+    private string? _settingsMessage;
+    private bool _settingsSaved;
+
+    protected override void OnInitialized() => _edit = Config.Current;
+
+    private bool Locked(string name) => Config.IsLocked(name);
+
+    private void SetForward(ChangeEventArgs e) => _edit.Forward = e.Value is true ? "stdout" : null;
+
+    private string GroupNote => Web.Value.Audit.GroupReadable ? ", readable by the server account's group" : "";
+
+    private RenderFragment Pinned(string name) => __builder =>
+    {
+        if (Config.IsLocked(name))
+        {
+            <span class="badge badge-muted" title="Set in the server's configuration as Fuseraft:Audit:@name">set by the server</span>
+        }
+    };
+
+    private void SaveSettings()
+    {
+        var edit = _edit;
+        var problem = Config.Update(o =>
+        {
+            o.RecordAddresses = edit.RecordAddresses;
+            o.CheckpointMinutes = edit.CheckpointMinutes;
+            o.CheckpointEmail = edit.CheckpointEmail;
+            o.CheckpointEmailMinutes = edit.CheckpointEmailMinutes;
+            o.Forward = edit.Forward;
+            o.RotateMb = edit.RotateMb;
+        }, Current.Actor, Log);
+        (_settingsSaved, _settingsMessage) = problem is null ? (true, "Saved. The new settings apply now.") : (false, problem);
+        if (problem is null) _edit = Config.Current;
+    }
 
     private void Prune(AuditSegment segment)
     {

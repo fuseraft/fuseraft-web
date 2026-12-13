@@ -37,7 +37,7 @@ public sealed class AuditCheckpoints : IHostedService, IDisposable
     private readonly WebhookNotifier _webhooks;
     private readonly IEmailSender _email;
     private readonly bool _emailEnabled;
-    private readonly AuditOptions _options;
+    private readonly AuditConfig _config;
     private readonly string _statePath;
     private readonly string? _publicUrl;
     private readonly ILogger<AuditCheckpoints> _log;
@@ -53,13 +53,13 @@ public sealed class AuditCheckpoints : IHostedService, IDisposable
     internal int Taken { get; private set; }
 
     public AuditCheckpoints(AuditSources sources, WebhookNotifier webhooks, IEmailSender email, IOptions<EmailOptions> emailOptions,
-        IOptions<WebOptions> web, ILogger<AuditCheckpoints> log)
+        IOptions<WebOptions> web, AuditConfig config, ILogger<AuditCheckpoints> log)
     {
         _sources      = sources;
         _webhooks     = webhooks;
         _email        = email;
         _emailEnabled = emailOptions.Value.Enabled;
-        _options      = web.Value.Audit;
+        _config       = config;
         _statePath    = Path.Combine(web.Value.ResolvedDataDirectory, "audit-checkpoints.json");
         _publicUrl    = string.IsNullOrWhiteSpace(web.Value.PublicUrl) ? null : web.Value.PublicUrl.TrimEnd('/');
         _log          = log;
@@ -72,20 +72,23 @@ public sealed class AuditCheckpoints : IHostedService, IDisposable
     public AuditCheckpointSent? LastEmail => _state.Email;
 
     /// <summary>Whether an admin's webhook takes checkpoints now.</summary>
-    public bool WebhooksOn => _options.CheckpointMinutes > 0 && _webhooks.AnyWants(Notification(new(DateTimeOffset.UtcNow, [])));
-    /// <summary>Whether checkpoints are emailed: addresses are set and the server can send email.</summary>
-    public bool EmailOn => _options.CheckpointEmails.Count > 0 && _emailEnabled;
-    /// <summary>Addresses are set, but there's no SMTP server to send through.</summary>
-    public bool EmailMisconfigured => _options.CheckpointEmails.Count > 0 && !_emailEnabled;
+    // Read each time: an admin may change them on the Audit page.
+    private AuditOptions Settings => _config.Current;
 
-    public int WebhookMinutes => _options.CheckpointMinutes;
-    public int EmailMinutes => _options.CheckpointEmailMinutes;
+    public bool WebhooksOn => Settings.CheckpointMinutes > 0 && _webhooks.AnyWants(Notification(new(DateTimeOffset.UtcNow, [])));
+    /// <summary>Whether checkpoints are emailed: addresses are set and the server can send email.</summary>
+    public bool EmailOn => Settings.CheckpointEmails.Count > 0 && _emailEnabled;
+    /// <summary>Addresses are set, but there's no SMTP server to send through.</summary>
+    public bool EmailMisconfigured => Settings.CheckpointEmails.Count > 0 && !_emailEnabled;
+
+    public int WebhookMinutes => Settings.CheckpointMinutes;
+    public int EmailMinutes => Settings.CheckpointEmailMinutes;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
         if (EmailMisconfigured)
             _log.LogWarning("Fuseraft:Audit:CheckpointEmail is set, but Fuseraft:Email has no SMTP server, so audit checkpoints can't be emailed.");
-        if (_options.CheckpointMinutes > 0 || EmailOn) _loop = LoopAsync();
+        _loop = LoopAsync();
         return Task.CompletedTask;
     }
 
@@ -133,8 +136,8 @@ public sealed class AuditCheckpoints : IHostedService, IDisposable
         try
         {
             var now      = Now();
-            var hooksDue = WebhooksOn && (stopping || Due(_state.Webhooks, _options.CheckpointMinutes, now));
-            var emailDue = EmailOn && (stopping || Due(_state.Email, _options.CheckpointEmailMinutes, now));
+            var hooksDue = WebhooksOn && (stopping || Due(_state.Webhooks, Settings.CheckpointMinutes, now));
+            var emailDue = EmailOn && (stopping || Due(_state.Email, Settings.CheckpointEmailMinutes, now));
             if (!hooksDue && !emailDue) return;
 
             var checkpoint = await TakeAsync(now);
@@ -153,7 +156,7 @@ public sealed class AuditCheckpoints : IHostedService, IDisposable
             {
                 var (subject, body) = Compose(checkpoint, _publicUrl);
                 var to = 0;
-                foreach (var address in _options.CheckpointEmails)
+                foreach (var address in Settings.CheckpointEmails)
                 {
                     try
                     {

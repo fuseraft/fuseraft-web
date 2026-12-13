@@ -94,7 +94,8 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });
 
-builder.Services.AddSingleton(sp => ServerAudit.For(web, sp.GetRequiredService<ILogger<ServerAudit>>()));
+builder.Services.AddSingleton(sp => AuditConfig.For(builder.Configuration, web, sp.GetRequiredService<ILogger<AuditConfig>>()));
+builder.Services.AddSingleton(sp => ServerAudit.For(web, sp.GetRequiredService<AuditConfig>(), sp.GetRequiredService<ILogger<ServerAudit>>()));
 builder.Services.AddSingleton<UserStore>();
 builder.Services.AddSingleton(sp => new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json"), sp.GetRequiredService<ServerAudit>()));
 builder.Services.AddScoped<CurrentUser>();
@@ -136,7 +137,7 @@ builder.Services.AddSingleton<ScheduleTicker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduleTicker>());
 builder.Services.AddHostedService<RelayAdopter>();
 // Last, so they stop first: the final checkpoint still has the webhooks to go to.
-builder.Services.AddSingleton(sp => new AuditForwarder(sp.GetRequiredService<ServerAudit>(), web.Audit,
+builder.Services.AddSingleton(sp => new AuditForwarder(sp.GetRequiredService<ServerAudit>(), sp.GetRequiredService<AuditConfig>(),
     Path.Combine(web.ResolvedDataDirectory, "audit-forwarded"), Console.Out, sp.GetRequiredService<ILogger<AuditForwarder>>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AuditForwarder>());
 builder.Services.AddSingleton<AuditLineSender>();
