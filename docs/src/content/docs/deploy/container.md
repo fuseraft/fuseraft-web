@@ -1,12 +1,12 @@
 ---
 title: Run it in a container
-description: The container image, what it holds, where its data lives, and what a container changes about restarts, workspaces and API keys.
+description: The container image, what it holds, where its data lives, what a container changes about restarts, workspaces and API keys, and how to upgrade it.
 ---
 
 Each release is also published as a container image for linux/amd64 and linux/arm64:
 
 ```bash
-docker run -d --name fuseraft-web \
+docker run -d --name fuseraft-web --restart unless-stopped \
   -p 127.0.0.1:5000:5000 \
   -v fuseraft-data:/data \
   ghcr.io/fuseraft/fuseraft-web:latest
@@ -77,6 +77,108 @@ In a container, their relays run inside it. Stopping, restarting or upgrading th
 them all, just like a reboot. Their logs and snapshots are in `/data`, so you can resume a session
 from the Sessions page and a chat from Recent Chats on the Chat page. Upgrade when nothing important
 is running.
+
+## Upgrading
+
+The container keeps running the image it was created from. `docker restart`, a host reboot and
+`restart: unless-stopped` don't fetch a newer one, and neither does pulling `:latest` on its own:
+you upgrade by creating the container again from the new image. That's also how fixes to the bundled
+`fuseraft` CLI reach you, because each release's image bundles the CLI that was latest when it was
+built. [Releases](https://github.com/fuseraft/fuseraft-web/releases) lists what each one changes.
+To be told of new ones, watch the repository for releases on GitHub.
+
+### Pin a version
+
+In production, run a version tag rather than `:latest`, so you know what you're running, a
+recreate never upgrades by surprise, and you have a known tag to go back to. Each release is tagged
+three ways:
+
+| Tag | Follows |
+|---|---|
+| `0.17.3` | That release, forever |
+| `0.17` | The newest `0.17.x` release |
+| `latest` | The newest release |
+
+To see what a container runs:
+
+```bash
+docker inspect fuseraft-web --format '{{.Config.Image}}'
+docker exec fuseraft-web fuseraft-web --version
+docker exec fuseraft-web fuseraft --version
+```
+
+### Back up, then recreate
+
+1. Wait until nothing important is running ([see above](#restarts-end-running-work)).
+2. Pull the new image first, so the server is down only for the swap:
+
+   ```bash
+   docker pull ghcr.io/fuseraft/fuseraft-web:0.17.3
+   ```
+
+3. Stop the container and back up the volume while nothing is writing to it. This uses the image
+   itself, so you need no other image, and runs `tar` as root inside it to read every file and keep
+   their owners. The archive comes out on standard output, so it needs no bind mount (which SELinux
+   hosts would refuse to write to), and lands in the current directory readable only by you:
+
+   ```bash
+   docker stop fuseraft-web
+   (umask 077; docker run --rm --user root --entrypoint tar \
+     -v fuseraft-data:/data:ro ghcr.io/fuseraft/fuseraft-web:0.17.3 \
+     czf - -C /data . > "fuseraft-data-$(date +%F).tar.gz")
+   tar tzf "fuseraft-data-$(date +%F).tar.gz" > /dev/null && echo backup OK
+   ```
+
+   Don't go on until it says `backup OK`. The archive holds the accounts, the sign-in keys and
+   everyone's API keys, so keep it as private as the volume (see
+   [What to back up](/fuseraft-web/deploy/backups/)).
+
+4. Remove the old container and create the new one with the same options and the new tag. The
+   volume, and everything in it, stays:
+
+   ```bash
+   docker rm fuseraft-web
+   docker run -d --name fuseraft-web --restart unless-stopped \
+     -p 127.0.0.1:5000:5000 \
+     -v fuseraft-data:/data \
+     ghcr.io/fuseraft/fuseraft-web:0.17.3
+   ```
+
+5. Check the log for startup errors and a wire-protocol mismatch, then sign in:
+
+   ```bash
+   docker logs --tail 50 fuseraft-web
+   ```
+
+With Compose, set the new tag in `compose.yaml`'s `image:`, then pull, stop, back up and recreate:
+
+```bash
+docker compose pull
+docker compose stop
+# back up as in step 3, with the volume's Compose name (see below)
+docker compose up -d
+```
+
+Compose puts the project name in front of the volume's: in a clone named `fuseraft-web` it's
+`fuseraft-web_fuseraft-data`. `docker volume ls` lists it.
+
+If you extend the image with your own `Dockerfile`, change its `FROM` tag and rebuild with
+`--pull` instead.
+
+### Going back
+
+Recreate the container from the previous tag, as in step 4. If the new release changed files in
+`/data` in a way the old one can't read, restore the backup into an empty volume first:
+
+```bash
+docker volume create fuseraft-data-restored
+docker run --rm -i --user root --entrypoint tar \
+  -v fuseraft-data-restored:/data ghcr.io/fuseraft/fuseraft-web:0.17.2 \
+  xzpf - -C /data < fuseraft-data-2026-12-12.tar.gz
+```
+
+Then create the container with `-v fuseraft-data-restored:/data`. Keep the old volume until you're
+sure you don't need it.
 
 ## API keys
 

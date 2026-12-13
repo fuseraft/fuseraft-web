@@ -3,6 +3,8 @@
 
 services:
   fuseraft-web:
+    # Pin a release (such as :0.17.3) in production. Upgrade by changing the tag, then
+    # docker compose pull && docker compose up -d. See the Upgrading section of the page above.
     image: ghcr.io/fuseraft/fuseraft-web:latest
     # Only this machine can reach it until a TLS reverse proxy is in front.
     ports:
