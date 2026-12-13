@@ -76,7 +76,7 @@ public sealed class AuditForwarder(ServerAudit audit, AuditOptions options, stri
                 }
                 if (fresh.Count == 0) return;
                 fresh.Reverse();
-                foreach (var line in fresh) output.WriteLine(line);
+                foreach (var line in fresh) output.Write(line + "\n");
                 output.Flush();
                 _last = Seq(fresh[^1])!.Value;
                 SaveLast();

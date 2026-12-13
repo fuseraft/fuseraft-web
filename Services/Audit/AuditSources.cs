@@ -19,6 +19,9 @@ public interface IAuditSource
     /// <summary>The whole log as written, oldest first, for an export that checks; null for a log on another machine or a part of one.</summary>
     IEnumerable<string>? Written();
 
+    /// <summary>The files the whole log is in, oldest first, to copy byte for byte; null for a log on another machine or a part of one.</summary>
+    IReadOnlyList<string>? Files { get; }
+
     /// <summary>The newest <paramref name="count"/> rows <paramref name="where"/> accepts, newest first, before sequence <paramref name="before"/>.</summary>
     Task<IReadOnlyList<AuditRow>> PageAsync(int count, Func<AuditRow, bool> where, long? before, CancellationToken ct = default);
 
@@ -31,6 +34,8 @@ public sealed class ServerAuditSource(ServerAudit audit, Func<ServerAuditEntry, 
     public string  Id    => AuditRow.ServerId;
     public string  Label => label ?? AuditRow.ServerLabel;
     public IEnumerable<string>? Written() => only is null ? audit.Lines() : null;
+
+    public IReadOnlyList<string>? Files => only is null ? audit.Files() : null;
 
     /// <summary>Whether a line just written belongs here, for a page that shows lines as they come.</summary>
     public bool Accepts(ServerAuditEntry e) => only?.Invoke(e) ?? true;
@@ -56,6 +61,8 @@ public sealed class BotFileAuditSource(string id, string label, string bot, stri
     public string  Path  => path;
 
     public IEnumerable<string>? Written() => AuditFiles.Lines(path);
+
+    public IReadOnlyList<string>? Files => [path];
     public string  Bot   => bot;
     public string  WitnessKey => AuditWitness.LogFile(path);
 
@@ -104,6 +111,8 @@ public sealed class DaemonBotAuditSource(DaemonBots daemons, WebUser user, Guid 
     public string  Id    => $"bot:daemon:{daemonName}:{bot}";
     public string  Label => $"{bot} · on {daemonName}";
     public IEnumerable<string>? Written() => null;
+
+    public IReadOnlyList<string>? Files => null;
     public string  WitnessKey => AuditWitness.Remote(daemon, bot);
 
     private async Task<WireBotAudit> AuditAsync(CancellationToken ct)

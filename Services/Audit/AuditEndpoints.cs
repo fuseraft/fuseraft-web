@@ -102,7 +102,7 @@ public static class AuditEndpoints
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var source in sources)
             {
-                if (source.Written() is not { } written)
+                if (source.Files is not { } files)
                 {
                     readme.Append(CultureInfo.InvariantCulture, $"Not included: {source.Label}, on another machine. Export it there with `fuseraft bot audit`.\n");
                     continue;
@@ -113,11 +113,11 @@ public static class AuditEndpoints
                 readme.Append(CultureInfo.InvariantCulture,
                     $"{name}: {source.Label}; {check.Check.Lines} lines, {(check.Check.Intact ? "intact" : "NOT intact: " + check.Check.Problem)}{(check.Check.Head is { } h ? ", head " + h : "")}\n");
                 var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
-                await using var to = new StreamWriter(entry.Open(), new UTF8Encoding(false));
-                foreach (var line in written)
+                await using var to = entry.Open();
+                foreach (var file in files.Where(File.Exists))
                 {
-                    ct.ThrowIfCancellationRequested();
-                    await to.WriteAsync(line + "\n");
+                    await using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    await from.CopyToAsync(to, ct);
                 }
             }
             await Text(zip, "README.txt", readme.ToString());
@@ -137,7 +137,8 @@ public static class AuditEndpoints
         string.Concat((id.StartsWith("bot:", StringComparison.Ordinal) ? id[4..] : id).Select(c => char.IsLetterOrDigit(c) || c is '-' or '.' ? c : '_'));
 
     /// <summary>The check script shipped in a zip export and printed in the accounts guide; a test keeps the two the same.</summary>
-    public const string VerifyScript = """
+    // Normalized, since a Windows checkout gives this source file CRLF line endings.
+    public static readonly string VerifyScript = """
         import hashlib, json, sys
 
         # python3 verify.py [--expect=HEAD ...] LOG.jsonl ...
@@ -185,7 +186,7 @@ public static class AuditEndpoints
                 failed = True
         sys.exit(1 if failed else 0)
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     internal const string CsvHeader = "seq,at,log,category,event,outcome,actor,via,address,target,detail,scope,hash\r\n";
 

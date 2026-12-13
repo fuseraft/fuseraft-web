@@ -88,6 +88,23 @@ public sealed class AuditZipTests : IDisposable
     }
 
     [Fact]
+    public async Task The_zip_joins_a_rotated_server_log_into_one_file()
+    {
+        var audit = new ServerAudit(Path.Combine(_dir, "rot", "audit.jsonl"), rotateBytes: 1);
+        for (var i = 0; i < 4; i++) audit.Record(AuditEvents.Auth, AuditEvents.SignIn, AuditActor.System);
+        Assert.True(audit.Files().Count > 1);
+
+        using var output = new MemoryStream();
+        await AuditEndpoints.WriteZipAsync(output, [new ServerAuditSource(audit)], CancellationToken.None);
+        output.Position = 0;
+        using var zip = new System.IO.Compression.ZipArchive(output);
+        var server = new StreamReader(zip.GetEntry("server.jsonl")!.Open()).ReadToEnd();
+
+        Assert.Equal(string.Concat(audit.Files().Select(File.ReadAllText)), server);
+        Assert.True(AuditChain.Verify(server.Split('\n', StringSplitOptions.RemoveEmptyEntries)).Intact);
+    }
+
+    [Fact]
     public void The_guide_prints_the_same_script_the_zip_ships()
     {
         var dir = AppContext.BaseDirectory;

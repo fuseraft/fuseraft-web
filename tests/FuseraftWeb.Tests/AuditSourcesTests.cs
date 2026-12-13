@@ -171,6 +171,7 @@ public sealed class AuditTimelineTests
         public string  Id    => id;
         public string  Label => id;
         public IEnumerable<string>? Written() => null;
+        public IReadOnlyList<string>? Files => null;
         public int     Reads { get; private set; }
 
         public Task<IReadOnlyList<AuditRow>> PageAsync(int count, Func<AuditRow, bool> where, long? before, CancellationToken ct = default)
