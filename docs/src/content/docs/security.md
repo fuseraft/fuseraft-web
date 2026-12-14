@@ -152,6 +152,14 @@ retries and no gaps, and `verify.py` checks a log without fuseraft.
 - The container image isn't signed yet, and has no published SBOM. If you need either, build the
   image yourself from the tagged source.
 
+## Reporting a vulnerability
+
+Report security problems privately on GitHub:
+[report a vulnerability](https://github.com/fuseraft/fuseraft-web/security/advisories/new). Only the
+maintainers see it, and the fix is worked out with you in a private advisory before it's published. See
+[SECURITY.md](https://github.com/fuseraft/fuseraft-web/blob/main/SECURITY.md) for what to include and
+what's in scope.
+
 ## A hardened server
 
 1. Serve it only behind a [TLS reverse proxy](/fuseraft-web/deploy/reverse-proxy/), bound to
