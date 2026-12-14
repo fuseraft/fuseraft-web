@@ -1,0 +1,55 @@
+@page "/login/code"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject TwoStepService TwoStep
+@inject NavigationManager Nav
+
+<PageTitle>Two-step sign-in — Fuseraft</PageTitle>
+
+@if (_pending is { } pending && _user is { } user)
+{
+    @if (pending.SetupSecret is { } secret)
+    {
+        <h1 class="auth-title">Set up two-step sign-in</h1>
+        <p class="muted">This server asks for a code from an authenticator app when <strong>@user.UserName</strong> signs in with a
+            password. Scan this with an app such as 1Password, Google Authenticator, Microsoft Authenticator or Authy.</p>
+        <TwoStepQr User="user" Secret="@secret" />
+    }
+    else
+    {
+        <h1 class="auth-title">Enter your code</h1>
+        <p class="muted">Open your authenticator app and enter the 6-digit code for fuseraft (<strong>@user.UserName</strong>).
+            Lost your phone? Enter one of your recovery codes instead.</p>
+    }
+
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+
+    <form method="post" action="account/code">
+        <AntiforgeryToken />
+        <div class="form-group">
+            <label class="form-label" for="code">@(pending.SetupSecret is null ? "Code" : "Code from the app")</label>
+            <input class="input mono" id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false"
+                   maxlength="12" required autofocus />
+        </div>
+        <button class="btn btn-primary auth-submit" type="submit">@(pending.SetupSecret is null ? "Sign in" : "Turn on and sign in")</button>
+    </form>
+    <p class="muted" style="margin-top:16px"><a href="login">Start again</a></p>
+}
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+
+    private TwoStepService.Pending? _pending;
+    private WebUser? _user;
+
+    protected override void OnInitialized()
+    {
+        if (TwoStep.ReadPending(HttpContext) is ({ } pending, { } user)) (_pending, _user) = (pending, user);
+        else Nav.NavigateTo("login?error=" + Uri.EscapeDataString("That sign-in took too long. Sign in again."));
+    }
+}

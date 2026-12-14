@@ -18,8 +18,13 @@ public sealed class AuthOptions
     /// <summary>How long a sign-in lasts without activity.</summary>
     public double SessionHours { get; set; } = 12;
 
+    /// <summary>Whose password sign-ins must also take a code from an authenticator app. Single sign-on leaves that to the provider.</summary>
+    public TwoStepPolicy RequireTwoStep { get; set; } = TwoStepPolicy.None;
+
     public OidcOptions Oidc { get; set; } = new();
 }
+
+public enum TwoStepPolicy { None, Admins, Everyone }
 
 public sealed class OidcOptions
 {

@@ -10,6 +10,7 @@
 @inject IEmailSender Sender
 @inject ILogger<Account> Logger
 @inject ServerAudit Audit
+@inject TwoStepService TwoStep
 @using Microsoft.Extensions.Options
 @using fuseraft.Web.Services.Email
 
@@ -173,6 +174,74 @@
     </div>
 }
 
+@if (Auth.Value.LocalAccounts && Me.PasswordHash is not null)
+{
+    <h2 class="section-title" id="two-step">Two-step sign-in</h2>
+    <div class="card" style="max-width:560px">
+        <div class="card-body">
+            @if (_twoStepMessage is not null) { <div class="form-hint">@_twoStepMessage</div> }
+            @if (_twoStepError is not null) { <div class="error-banner">@_twoStepError</div> }
+
+            @if (_codes is not null)
+            {
+                <div class="form-label">Your recovery codes</div>
+                <div class="form-hint">Each one signs you in once without your phone. Keep them somewhere safe, such as a password
+                    manager. They won't be shown again.</div>
+                <ul class="recovery-codes">
+                    @foreach (var recovery in _codes) { <li>@recovery</li> }
+                </ul>
+                <div class="twostep-actions">
+                    <button class="btn btn-sm" @onclick="CopyCodesAsync">@(_copied ? "Copied" : "Copy")</button>
+                    <button class="btn btn-sm" @onclick="DownloadCodesAsync">Download</button>
+                    <button class="btn btn-sm btn-primary" @onclick="() => _codes = null">I've saved them</button>
+                </div>
+            }
+            else if (Me.TwoStep is null && _setupSecret is null)
+            {
+                <p class="muted">Ask for a code from an authenticator app as well as your password, so a stolen password isn't enough
+                    to sign in.@(TwoStep.IsRequired(Me) ? " This server requires it for your account." : "")</p>
+                <div class="form-group">
+                    <label class="form-label" for="twostep-password">Your password</label>
+                    <input class="input" id="twostep-password" type="password" autocomplete="current-password" @bind="_twoStepPassword" />
+                </div>
+                <button class="btn btn-primary" @onclick="StartSetup">Set up</button>
+            }
+            else if (Me.TwoStep is null && _setupSecret is { } secret)
+            {
+                <p class="muted">Scan this with an authenticator app such as 1Password, Google Authenticator, Microsoft Authenticator or
+                    Authy, then enter the code it shows.</p>
+                <TwoStepQr User="Me" Secret="@secret" />
+                <div class="form-group">
+                    <label class="form-label" for="twostep-code">Code from the app</label>
+                    <input class="input mono" id="twostep-code" autocomplete="one-time-code" maxlength="12" @bind="_twoStepCode" />
+                    <div class="form-hint">Turning it on signs you out everywhere else.</div>
+                </div>
+                <div class="twostep-actions">
+                    <button class="btn btn-primary" @onclick="FinishSetup">Turn on</button>
+                    <button class="btn" @onclick="() => _setupSecret = null">Cancel</button>
+                </div>
+            }
+            else if (Me.TwoStep is { } on)
+            {
+                <p>On since @on.Since.UtcDateTime.ToString("yyyy-MM-dd"). <span class="@(on.RecoveryCodes.Count <= 2 ? "text-err" : "muted")">
+                    @on.RecoveryCodes.Count recovery @(on.RecoveryCodes.Count == 1 ? "code" : "codes") left.</span></p>
+                <div class="form-group">
+                    <label class="form-label" for="twostep-confirm">A code from your app</label>
+                    <input class="input mono" id="twostep-confirm" autocomplete="one-time-code" maxlength="12" @bind="_twoStepCode" />
+                    <div class="form-hint">Needed to make new recovery codes@(TwoStep.IsRequired(Me) ? "" : " or to turn two-step sign-in off").</div>
+                </div>
+                <div class="twostep-actions">
+                    <button class="btn" @onclick="RemakeCodes">Make new recovery codes</button>
+                    @if (!TwoStep.IsRequired(Me))
+                    {
+                        <button class="btn btn-danger" @onclick="TurnOff">Turn off</button>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+
 @if (Auth.Value.Oidc.Enabled)
 {
     <h2 class="section-title">Single sign-on</h2>
@@ -302,9 +371,83 @@
 
     private sealed record NotifyState(bool Desktop, bool Attention, bool Results, bool Replies, bool Supported, bool Secure, string Permission);
 
+    private string? _setupSecret, _twoStepPassword, _twoStepCode, _twoStepMessage, _twoStepError;
+    private IReadOnlyList<string>? _codes;
+    private bool _copied;
+
+    [SupplyParameterFromQuery(Name = "twostep")] private string? TwoStepResult { get; set; }
+
+    private void StartSetup()
+    {
+        _twoStepError = _twoStepMessage = null;
+        if (string.IsNullOrEmpty(_twoStepPassword) || !Users.CheckCurrentPassword(Me.Id, _twoStepPassword, Current.Actor))
+        {
+            _twoStepError = "Your password is wrong.";
+            return;
+        }
+        _twoStepPassword = null;
+        _setupSecret = Totp.NewSecret();
+    }
+
+    private void FinishSetup()
+    {
+        _twoStepError = null;
+        if (_setupSecret is null) return;
+        if (!TwoStep.Enable(Me, _setupSecret, _twoStepCode, Current.Actor))
+        {
+            _twoStepError = "That code didn't match. Check the app shows fuseraft, and that your phone's clock is right.";
+            return;
+        }
+        Current.KeepAfterRestamp();
+        (_setupSecret, _twoStepCode) = (null, null);
+        _codes = TwoStep.NewRecoveryCodes(Me, Current.Actor);
+        _twoStepMessage = "Two-step sign-in is on. Your other sign-ins have ended, and this browser will ask for a code next time.";
+    }
+
+    private void RemakeCodes()
+    {
+        _twoStepError = _twoStepMessage = null;
+        switch (TwoStep.Check(Me, _twoStepCode))
+        {
+            case TwoStepService.Outcome.Locked: _twoStepError = "Too many wrong codes. Try again in 15 minutes."; return;
+            case TwoStepService.Outcome.Wrong:  _twoStepError = "That code is wrong or already used."; return;
+        }
+        _twoStepCode = null;
+        _codes = TwoStep.NewRecoveryCodes(Me, Current.Actor);
+    }
+
+    private void TurnOff()
+    {
+        _twoStepError = _twoStepMessage = null;
+        if (TwoStep.Disable(Me, _twoStepCode, Current.Actor) is { } problem) { _twoStepError = problem; return; }
+        _twoStepCode = null;
+        _twoStepMessage = "Two-step sign-in is off. Your password alone signs you in.";
+    }
+
+    private async Task CopyCodesAsync()
+    {
+        if (_codes is null) return;
+        try { _copied = await JS.InvokeAsync<bool>("fuseraftChat.copy", string.Join("\n", _codes)); } catch (JSException) { }
+    }
+
+    private async Task DownloadCodesAsync()
+    {
+        if (_codes is null) return;
+        await JS.InvokeVoidAsync("fuseraftChat.download", "fuseraft-recovery-codes.txt",
+            $"fuseraft recovery codes for {Me.UserName}\nEach one signs you in once.\n\n{string.Join("\n", _codes)}\n");
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+        // Just set up at sign-in: make the codes here, interactively, where they can be shown once.
+        if (TwoStepResult == "new" && Me.TwoStep is { RecoveryCodes.Count: 0 })
+        {
+            _codes = TwoStep.NewRecoveryCodes(Me, Current.Actor);
+            _twoStepMessage = "Two-step sign-in is on.";
+        }
+        else if (TwoStepResult == "low" && Me.TwoStep is { } t)
+            _twoStepError = $"You have {t.RecoveryCodes.Count} recovery {(t.RecoveryCodes.Count == 1 ? "code" : "codes")} left. Make new ones below.";
         _notify = await JS.InvokeAsync<NotifyState>("fuseraftNotify.state");
         StateHasChanged();
     }

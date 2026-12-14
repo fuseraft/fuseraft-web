@@ -14,6 +14,7 @@ public static class UsersCommand
           fuseraft-web users admin <name> on|off
           fuseraft-web users disable <name> | enable <name>
           fuseraft-web users remove <name>
+          fuseraft-web users reset-two-step <name>    for someone who lost their authenticator
         Set FUSERAFT_WEB_PASSWORD to skip the prompt.
         """;
 
@@ -48,7 +49,7 @@ public static class UsersCommand
         {
             case ["list"]:
                 foreach (var u in store.All)
-                    output.WriteLine($"{u.UserName,-24} {(u.IsAdmin ? "admin" : "user"),-6} {(u.Disabled ? "disabled" : "")}");
+                    output.WriteLine($"{u.UserName,-24} {(u.IsAdmin ? "admin" : "user"),-6} {(u.TwoStep is null ? "" : "two-step"),-9} {(u.Disabled ? "disabled" : "")}".TrimEnd());
                 if (store.IsEmpty) output.WriteLine("No accounts.");
                 return 0;
 
@@ -70,6 +71,11 @@ public static class UsersCommand
             case [var verb, var name] when verb is "disable" or "enable":
                 store.Update(Named(name).Id, u => u.Disabled = verb == "disable", by, signOut: verb == "disable");
                 output.WriteLine($"{(verb == "disable" ? "Disabled" : "Enabled")} '{name}'.");
+                return 0;
+
+            case ["reset-two-step", var name]:
+                store.ResetTwoStep(Named(name).Id, by);
+                output.WriteLine($"Turned off two-step sign-in for '{name}' and ended its sign-ins.");
                 return 0;
 
             case ["remove", var name]:

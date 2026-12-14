@@ -43,7 +43,8 @@ docker run -d -p 127.0.0.1:5000:5000 -v fuseraft-data:/data ghcr.io/fuseraft/fus
   <img src="docs/src/assets/daemons-dark.png" alt="The Daemons page: a connected daemon asking to run npm test, with Approve and Deny buttons">
 </picture>
 
-- **Accounts.** Local passwords, [single sign-on](https://fuseraft.ai/fuseraft-web/guides/single-sign-on/) with any OpenID Connect provider, or both. Each account has its own fuseraft home, so its sessions, chats, memory, schedule and model profiles are its own. Read the [trust model](https://fuseraft.ai/fuseraft-web/guides/accounts/#users-and-admins) before sharing a server.
+- **Accounts.** Local passwords with optional or required [two-step sign-in](https://fuseraft.ai/fuseraft-web/guides/accounts/#two-step-sign-in), [single sign-on](https://fuseraft.ai/fuseraft-web/guides/single-sign-on/) with any OpenID Connect provider, or both. Each account has its own fuseraft home, so its sessions, chats, memory, schedule and model profiles are its own. Read the [trust model](https://fuseraft.ai/fuseraft-web/guides/accounts/#users-and-admins) before sharing a server.
+- **[Security](https://fuseraft.ai/fuseraft-web/security/).** A strict Content Security Policy, a hash-chained audit log that streams to your SIEM, encrypted secrets, and one page for your security review that says what's protected and what isn't.
 - **Public servers.** A [bubblewrap sandbox](https://fuseraft.ai/fuseraft-web/deploy/public-server/) keeps each non-admin's agents to their own files and to allowed hosts, and invite codes let people sign up themselves.
 - **[Sessions](https://fuseraft.ai/fuseraft-web/guides/sessions/).** Start multi-agent orchestration sessions, or generate one with the Orchestration Builder, and watch every turn and tool call stream in. Cancel and resume them.
 - **[Chat](https://fuseraft.ai/fuseraft-web/guides/chat/).** Chat with the same engine as `fuseraft repl`, confined to a workspace, with saved chats.

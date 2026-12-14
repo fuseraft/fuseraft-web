@@ -61,6 +61,33 @@ fuseraft-web users passwd alice
 fuseraft-web users disable bob           # ends bob's sign-ins at once
 ```
 
+## Two-step sign-in
+
+A password sign-in can also ask for a 6-digit code from an authenticator app (TOTP, RFC 6238), such
+as 1Password, Google Authenticator, Microsoft Authenticator or Authy, so a stolen password isn't
+enough to sign in.
+
+- **Turn it on for yourself** on the **Account** page: enter your password, scan the QR code, and
+  enter the code the app shows. Turning it on ends your other sign-ins.
+- **Recovery codes.** You get 10, shown once. Each signs you in once without your phone. Make a new set
+  on the Account page with a current code; the old set stops working.
+- **Require it** with [`Auth:RequireTwoStep`](/fuseraft-web/reference/config/#accounts): `Admins` or
+  `Everyone`. Someone who hasn't set it up is shown the QR code at their next sign-in and can't go
+  further without it. A sign-in made with a password alone ends at its next request once the account
+  requires a code, for example when someone is made an admin.
+- **Lost phone and recovery codes.** An admin clicks **Reset two-step** on the **Users** page, or runs
+  `fuseraft-web users reset-two-step <name>`. That turns it off and ends the account's sign-ins; if
+  it's required, they set it up again at their next sign-in.
+
+Each code works once: a code already used (seen over a shoulder, say) is refused. After 5 wrong codes
+in a row the account takes no codes for 15 minutes. The authenticator's secret is encrypted with the
+server's data-protection keys, and only hashes of the recovery codes are kept. Setting it up, turning
+it off, resets, new recovery codes, and every sign-in with a code or a recovery code are in the
+[audit log](/fuseraft-web/guides/audit/).
+
+[Single sign-on](/fuseraft-web/guides/single-sign-on/) doesn't ask for a code here: require
+multi-factor sign-in at your provider instead.
+
 ## Passwords and sign-ins
 
 - Passwords are at least 10 characters and stored as PBKDF2-SHA256 hashes.

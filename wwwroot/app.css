@@ -1943,6 +1943,28 @@ code, pre, .mono { font-family: var(--mono); }
 .auth-card form + .auth-submit { margin-top: 12px; }
 .auth-card .muted { font-size: 13px; margin-bottom: 16px; }
 
+/* ── Two-step sign-in ───────────────────────────────────────────────────── */
+.twostep-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
+.auth-card .twostep-setup { align-items: center; text-align: center; }
+/* Dark modules on white whatever the theme, with a quiet zone, so every camera reads it. */
+.twostep-qr { background: #ffffff; padding: 8px; border-radius: var(--radius); line-height: 0; }
+.twostep-qr svg { width: 176px; height: 176px; }
+.twostep-key { font-size: 13px; letter-spacing: .02em; user-select: all; }
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 6px 24px;
+  margin: 8px 0 12px;
+  padding: 12px 16px;
+  list-style: none;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 14px;
+  user-select: all;
+}
+.twostep-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
 /* ── Signed-in user ─────────────────────────────────────────────────────── */
 .nav-user {
   margin-top: auto;
