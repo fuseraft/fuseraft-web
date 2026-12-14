@@ -47,6 +47,12 @@ An identity signs in as the account it's linked to, matched on issuer and subjec
 An email the provider marks unverified never gets an account. Someone without one is told to ask an
 admin to create it, then link it from their Account page.
 
+## Multi-factor sign-in
+
+fuseraft-web doesn't ask single sign-on users for a code of its own; your provider does that. Require
+multi-factor sign-in for the fuseraft-web app there. Password sign-ins can take a code from an
+authenticator app; see [Two-step sign-in](/fuseraft-web/guides/accounts/#two-step-sign-in).
+
 ## Single sign-on only
 
 Set `Auth:LocalAccounts` to `false` to turn off username and password sign-in. Keep a way to sign in

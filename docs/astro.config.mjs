@@ -47,6 +47,7 @@ export default defineConfig({
 					label: 'Reference',
 					items: ['reference/config', 'reference/cli'],
 				},
+				{ label: 'Security', link: '/security/' },
 				{ label: 'How fuseraft-web works', link: '/design/' },
 			],
 		}),

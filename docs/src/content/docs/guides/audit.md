@@ -9,6 +9,7 @@ The server records sign-ins and what people change in `audit.jsonl`, in the data
 - sign-ins (password or single sign-on), failed sign-ins and sign-ups with the reason, and sign-outs
 - accounts added, removed, promoted, demoted, disabled or enabled
 - password changes (and wrong current passwords), linked sign-on identities, email addresses and workspace roots
+- [two-step sign-in](/fuseraft-web/guides/accounts/#two-step-sign-in) turned on or off (or reset by an admin), new recovery codes, wrong codes, and which sign-ins used a code or a recovery code
 - invite codes made, used or revoked
 - every [approval](/fuseraft-web/guides/approvals/#who-answered) answered, and those left waiting when a session ended
 - settings on the Defaults page, model profiles, scheduled jobs, MCP servers and webhooks

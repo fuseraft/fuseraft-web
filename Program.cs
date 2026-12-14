@@ -98,6 +98,7 @@ builder.Services.AddSingleton(sp => AuditConfig.For(builder.Configuration, web, 
 builder.Services.AddSingleton(sp => ServerAudit.For(web, sp.GetRequiredService<AuditConfig>(), sp.GetRequiredService<ILogger<ServerAudit>>()));
 builder.Services.AddSingleton<UserStore>();
 builder.Services.AddSingleton(sp => new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json"), sp.GetRequiredService<ServerAudit>()));
+builder.Services.AddSingleton<TwoStepService>();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<WorkspaceAccess>();
 
@@ -175,6 +176,7 @@ if (string.IsNullOrWhiteSpace(web.KeyCertificate) && !OperatingSystem.IsWindows(
         "and decrypt saved daemon tokens; the directory is readable only by this user. Set Fuseraft:KeyCertificate to encrypt them.",
         keysDirectory);
 
+app.UseSecurityHeaders();
 if (!app.Environment.IsDevelopment())
     app.UseHsts();
 

@@ -17,7 +17,7 @@ public static class AccountEndpoints
     {
         var account = app.MapGroup("/account");
 
-        account.MapPost("/login", async (HttpContext http, UserStore users, ServerAudit audit, IOptions<AuthOptions> auth,
+        account.MapPost("/login", async (HttpContext http, UserStore users, ServerAudit audit, IOptions<AuthOptions> auth, TwoStepService twoStep,
             [FromForm] string? userName, [FromForm] string? password, [FromForm] string? returnUrl) =>
         {
             if (!auth.Value.LocalAccounts)
@@ -27,11 +27,40 @@ public static class AccountEndpoints
                 RecordFailedSignIn(audit, users, userName, AuditActor.AddressOf(http));
                 return Results.Redirect(LoginUrl("Wrong username or password.", returnUrl));
             }
-            await SignInAsync(http, user, "password", audit);
-            return Results.LocalRedirect(SafeReturn(returnUrl));
+            return await PasswordAcceptedAsync(http, user, audit, twoStep, returnUrl);
         }).AllowAnonymous().RequireRateLimiting("sign-in");
 
-        account.MapPost("/setup", async (HttpContext http, UserStore users, ServerAudit audit, [FromForm] string? code,
+        account.MapPost("/code", async (HttpContext http, ServerAudit audit, TwoStepService twoStep, [FromForm] string? code) =>
+        {
+            if (twoStep.ReadPending(http) is not ({ } pending, { } user))
+                return Results.Redirect(LoginUrl("That sign-in took too long. Sign in again.", null));
+            var address = AuditActor.AddressOf(http);
+            string Back(string error) => $"/login/code?error={Uri.EscapeDataString(error)}";
+
+            if (pending.SetupSecret is { } secret)
+            {
+                if (!twoStep.Enable(user, secret, code, AuditActor.Of(user, "password", address)))
+                    return Results.Redirect(Back("That code didn't match. Check the app shows fuseraft, and that your phone's clock is right."));
+                TwoStepService.EndPending(http);
+                await SignInAsync(http, user, "password", audit, "code");
+                return Results.LocalRedirect("/account?twostep=new");
+            }
+
+            var outcome = twoStep.Check(user, code);
+            if (outcome is TwoStepService.Outcome.Wrong or TwoStepService.Outcome.Locked)
+            {
+                var locked = outcome == TwoStepService.Outcome.Locked;
+                audit.Record(AuditEvents.Auth, AuditEvents.SignInFailed, AuditActor.Visitor("password", address), user.UserName,
+                    locked ? "too many wrong two-step codes; codes refused for 15 minutes" : "wrong two-step code", outcome: "failed");
+                return Results.Redirect(Back(locked ? "Too many wrong codes. Try again in 15 minutes." : "That code is wrong or already used."));
+            }
+            TwoStepService.EndPending(http);
+            await SignInAsync(http, user, "password", audit, outcome == TwoStepService.Outcome.Code ? "code" : "recovery");
+            return Results.LocalRedirect(outcome == TwoStepService.Outcome.RecoveryCode && user.TwoStep?.RecoveryCodes.Count <= 2
+                ? "/account?twostep=low" : SafeReturn(pending.ReturnUrl));
+        }).AllowAnonymous().RequireRateLimiting("sign-in");
+
+        account.MapPost("/setup", async (HttpContext http, UserStore users, ServerAudit audit, TwoStepService twoStep, [FromForm] string? code,
             [FromForm] string? userName, [FromForm] string? password, [FromForm] string? confirm) =>
         {
             string Back(string error) => $"/setup?code={Uri.EscapeDataString(code ?? "")}&error={Uri.EscapeDataString(error)}";
@@ -46,11 +75,10 @@ public static class AccountEndpoints
                     AuditActor.Visitor("password", AuditActor.AddressOf(http)), how: "the first account, at /setup");
             }
             catch (ArgumentException ex) { return Results.Redirect(Back(ex.Message)); }
-            await SignInAsync(http, user, "password", audit);
-            return Results.LocalRedirect("/");
+            return await PasswordAcceptedAsync(http, user, audit, twoStep, "/");
         }).AllowAnonymous().RequireRateLimiting("sign-in");
 
-        account.MapPost("/signup", async (HttpContext http, UserStore users, InviteStore invites, ServerAudit audit, IOptions<AuthOptions> auth,
+        account.MapPost("/signup", async (HttpContext http, UserStore users, InviteStore invites, ServerAudit audit, IOptions<AuthOptions> auth, TwoStepService twoStep,
             [FromForm] string? code, [FromForm] string? userName, [FromForm] string? password, [FromForm] string? confirm) =>
         {
             string Back(string error) => $"/signup?code={Uri.EscapeDataString(code ?? "")}&error={Uri.EscapeDataString(error)}";
@@ -67,8 +95,7 @@ public static class AccountEndpoints
                     UserStore.LooksLikeName(userName) ? userName!.Trim().ToLowerInvariant() : null, ex.Message, outcome: "failed");
                 return Results.Redirect(Back(ex.Message));
             }
-            await SignInAsync(http, user, "password", audit);
-            return Results.LocalRedirect("/");
+            return await PasswordAcceptedAsync(http, user, audit, twoStep, "/");
         }).AllowAnonymous().RequireRateLimiting("sign-in");
 
         account.MapGet("/oidc", (HttpContext http, IOptions<AuthOptions> auth, string? returnUrl, bool? link) =>
@@ -99,10 +126,23 @@ public static class AccountEndpoints
         }).WithMetadata(new RequireAntiforgeryTokenAttribute());
     }
 
-    private static Task SignInAsync(HttpContext http, WebUser user, string method, ServerAudit audit)
+    /// <summary>After a right password: signs in, or goes on to the code (or to setting up an authenticator) when the account needs one.</summary>
+    private static async Task<IResult> PasswordAcceptedAsync(HttpContext http, WebUser user, ServerAudit audit, TwoStepService twoStep, string? returnUrl)
     {
-        audit.Record(AuditEvents.Auth, AuditEvents.SignIn, AuditActor.Of(user, method, AuditActor.AddressOf(http)), user.UserName);
-        return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, UserClaims.Principal(user, method));
+        if (twoStep.NeedsSecondStep(user))
+        {
+            twoStep.StartPending(http, user, SafeReturn(returnUrl));
+            return Results.LocalRedirect("/login/code");
+        }
+        await SignInAsync(http, user, "password", audit);
+        return Results.LocalRedirect(SafeReturn(returnUrl));
+    }
+
+    private static Task SignInAsync(HttpContext http, WebUser user, string method, ServerAudit audit, string? secondStep = null)
+    {
+        audit.Record(AuditEvents.Auth, AuditEvents.SignIn, AuditActor.Of(user, method, AuditActor.AddressOf(http)), user.UserName,
+            secondStep switch { "code" => "with a two-step code", "recovery" => $"with a recovery code; {user.TwoStep?.RecoveryCodes.Count ?? 0} left", _ => null });
+        return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, UserClaims.Principal(user, method, secondStep));
     }
 
     /// <summary>A failed password sign-in, naming the account only when what was typed could be a username.</summary>

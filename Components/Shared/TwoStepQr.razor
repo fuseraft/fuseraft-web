@@ -1,0 +1,21 @@
+@using QRCoder
+
+<div class="twostep-setup">
+    <div class="twostep-qr" role="img" aria-label="QR code for your authenticator app">@((MarkupString)Svg)</div>
+    <div class="form-hint">Can't scan it? Add an account in the app with this key:</div>
+    <code class="twostep-key">@Totp.Grouped(Secret)</code>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WebUser User { get; set; } = default!;
+    [Parameter, EditorRequired] public string Secret { get; set; } = "";
+
+    private string Svg
+    {
+        get
+        {
+            using var data = QRCodeGenerator.GenerateQrCode(TwoStepService.SetupUri(User, Secret), QRCodeGenerator.ECCLevel.M);
+            return new SvgQRCode(data).GetGraphic(4);
+        }
+    }
+}

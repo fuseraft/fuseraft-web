@@ -41,6 +41,7 @@ Audit page, with no restart. One set here wins and can't be changed there; see
 |---|---|---|
 | `Auth:LocalAccounts` | `true` | Username and password sign-in |
 | `Auth:SessionHours` | `12` | How long a sign-in lasts without activity |
+| `Auth:RequireTwoStep` | `None` | Whose password sign-ins must also take a code from an authenticator app: `None`, `Admins` or `Everyone`. See [Two-step sign-in](/fuseraft-web/guides/accounts/#two-step-sign-in) |
 | `Auth:DefaultWorkspaceRoot` | `{data}/workspaces/{user}` | A new non-admin's [workspace root](/fuseraft-web/guides/accounts/#users-and-admins). `{data}` is the data directory, `{user}` the username |
 
 ## Sandbox

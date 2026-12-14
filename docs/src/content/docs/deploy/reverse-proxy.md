@@ -35,3 +35,8 @@ server {
 ```
 
 fuseraft-web logs a warning at startup if it listens on plain HTTP on anything other than loopback.
+
+fuseraft-web sets its own security headers (`Content-Security-Policy`, `X-Frame-Options`, `nosniff`
+and others; see [Security](/fuseraft-web/security/#in-the-browser)). Don't have the proxy add a second
+`Content-Security-Policy`: browsers enforce both, so it can only tighten them, and a stricter one
+will break the pages.

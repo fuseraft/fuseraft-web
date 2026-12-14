@@ -14,6 +14,9 @@ public sealed class WebUser
 
     public List<ExternalLogin> Logins { get; init; } = [];
 
+    /// <summary>The authenticator app a password sign-in also needs a code from; null when it isn't set up.</summary>
+    public TwoStep? TwoStep { get; set; }
+
     /// <summary>The <c>FUSERAFT_HOME</c> every fuseraft process this user starts runs against.</summary>
     public required string Home { get; set; }
 
@@ -56,6 +59,21 @@ public static class ScheduleAlertExtensions
 {
     public static bool Wants(this ScheduleAlert alert, bool succeeded) =>
         alert == ScheduleAlert.Both || alert == (succeeded ? ScheduleAlert.Successes : ScheduleAlert.Failures);
+}
+
+/// <summary>An account's two-step sign-in: the authenticator's secret and the recovery codes left.</summary>
+public sealed class TwoStep
+{
+    /// <summary>The authenticator's shared secret, encrypted with the server's data-protection keys.</summary>
+    public required string Secret { get; init; }
+
+    /// <summary>SHA-256 hashes of the recovery codes not used yet.</summary>
+    public List<string> RecoveryCodes { get; set; } = [];
+
+    /// <summary>The last 30-second step a code was used for, so no code works twice.</summary>
+    public long LastStep { get; set; }
+
+    public DateTimeOffset Since { get; init; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>An OIDC identity linked to a <see cref="WebUser"/>, matched on issuer and subject.</summary>

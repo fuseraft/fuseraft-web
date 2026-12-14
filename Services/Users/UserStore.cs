@@ -67,6 +67,7 @@ public sealed partial class UserStore
         known.Home           = fresh.Home;
         known.WorkspaceRoots = fresh.WorkspaceRoots;
         known.SecurityStamp  = fresh.SecurityStamp;
+        known.TwoStep        = fresh.TwoStep;
         known.Logins.Clear();
         known.Logins.AddRange(fresh.Logins);
         return known;
@@ -201,6 +202,9 @@ public sealed partial class UserStore
         Update(id, u => u.PasswordHash = PasswordHashing.Hash(password), by, signOut: true);
     }
 
+    /// <summary>Turns off an account's two-step sign-in, for someone who lost their authenticator, and ends its sign-ins.</summary>
+    public void ResetTwoStep(string id, AuditActor by) => Update(id, u => u.TwoStep = null, by, signOut: true);
+
     /// <summary>Removes an account. Its fuseraft home is left on disk.</summary>
     public void Delete(string id, AuditActor by)
     {
@@ -224,10 +228,11 @@ public sealed partial class UserStore
 
     /// <summary>What the audit log records about an account; preferences such as email choices aren't in it.</summary>
     private sealed record Facts(string UserName, string? DisplayName, bool IsAdmin, bool Disabled, string? PasswordHash,
-        IReadOnlyList<ExternalLogin> Logins, string Home, IReadOnlyList<string> Roots, string? Email)
+        IReadOnlyList<ExternalLogin> Logins, string Home, IReadOnlyList<string> Roots, string? Email, string? TwoStepSecret)
     {
         public static Facts Of(WebUser u) =>
-            new(u.UserName, u.DisplayName, u.IsAdmin, u.Disabled, u.PasswordHash, [.. u.Logins], u.Home, [.. u.WorkspaceRoots], u.Email);
+            new(u.UserName, u.DisplayName, u.IsAdmin, u.Disabled, u.PasswordHash, [.. u.Logins], u.Home, [.. u.WorkspaceRoots], u.Email,
+                u.TwoStep?.Secret);
 
         public static IEnumerable<(string Event, string? Detail)> Changes(Facts a, Facts b)
         {
@@ -242,6 +247,9 @@ public sealed partial class UserStore
             if (a.Email != b.Email) yield return (AuditEvents.EmailChanged, b.Email is null ? "removed" : $"to {b.Email}");
             if (!a.Roots.SequenceEqual(b.Roots)) yield return (AuditEvents.WorkspaceRootsChanged, string.Join(", ", b.Roots));
             if (a.Home != b.Home) yield return (AuditEvents.HomeChanged, b.Home);
+            if (a.TwoStepSecret != b.TwoStepSecret)
+                yield return b.TwoStepSecret is null ? (AuditEvents.TwoStepRemoved, null)
+                    : (AuditEvents.TwoStepEnabled, a.TwoStepSecret is null ? null : "with a new authenticator");
         }
 
         private static string Label(Facts f) => f.DisplayName is { Length: > 0 } d ? $"{f.UserName} ({d})" : f.UserName;

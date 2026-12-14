@@ -183,7 +183,7 @@ public sealed class CrewTests : IDisposable
     public async Task Only_admins_and_the_crews_owners_manage_it_and_only_members_open_its_bots()
     {
         var (crew, owner, op, _) = Crew();
-        CrewService For(WebUser u) => new(_host, new FixedUser(u, _accounts.Store).Current, _accounts.Store);
+        CrewService For(WebUser u) => new(_host, new FixedUser(u, _accounts).Current, _accounts.Store);
 
         Assert.Throws<UnauthorizedAccessException>(() => For(op).SetMember(crew.Id, "vic", CrewRole.Owner));
         Assert.Throws<UnauthorizedAccessException>(() => For(owner).Create("another", _project));
@@ -202,7 +202,7 @@ public sealed class CrewTests : IDisposable
     public async Task A_saved_key_isnt_sent_to_a_new_endpoint_without_being_entered_again()
     {
         var (crew, owner, _, _) = Crew();
-        var service = new CrewService(_host, new FixedUser(owner, _accounts.Store).Current, _accounts.Store);
+        var service = new CrewService(_host, new FixedUser(owner, _accounts).Current, _accounts.Store);
         await service.SetModelAsync(crew.Id, new ModelProfile { Id = "p1", ModelId = "m", Provider = "openai", Endpoint = "https://api.example.com/v1" }, "sk-crew");
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -219,7 +219,7 @@ public sealed class CrewTests : IDisposable
     {
         var (crew, owner, _, _) = Crew();
         var host    = new CrewHost(_store, _cli) { UseKeychain = false };
-        var service = new CrewService(host, new FixedUser(owner, _accounts.Store).Current, _accounts.Store);
+        var service = new CrewService(host, new FixedUser(owner, _accounts).Current, _accounts.Store);
         await host.SetModelAsync(crew, new ModelProfile { Id = "p1", ModelId = "m" }, "k");
 
         var refused = await Assert.ThrowsAsync<fuseraft.Web.Services.Cli.FuseraftCliException>(() => service.BotsAsync(crew.Id));
@@ -263,7 +263,7 @@ public sealed class CrewTests : IDisposable
         var (crew, owner, op, _) = Crew();
         var admin = _accounts.Alice;
         _accounts.Store.Update(admin.Id, u => u.IsAdmin = true, AuditActor.System);
-        CrewService For(WebUser u) => new(_host, new FixedUser(u, _accounts.Store).Current, _accounts.Store);
+        CrewService For(WebUser u) => new(_host, new FixedUser(u, _accounts).Current, _accounts.Store);
 
         For(owner).SetMember(crew.Id, "omar", CrewRole.Owner);
         For(owner).SetMember(crew.Id, "omar", CrewRole.Owner);
@@ -302,9 +302,11 @@ public sealed class CrewTests : IDisposable
     }
 
     /// <summary>A signed-in <see cref="CurrentUser"/> for one account.</summary>
-    private sealed class FixedUser(WebUser user, UserStore users)
+    private sealed class FixedUser(WebUser user, Accounts accounts)
     {
-        public CurrentUser Current { get; } = new(new State(user), new Microsoft.AspNetCore.Http.HttpContextAccessor(), users);
+        public CurrentUser Current { get; } = new(new State(user), new Microsoft.AspNetCore.Http.HttpContextAccessor(), accounts.Store,
+            new TwoStepService(accounts.Store, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(),
+                Microsoft.Extensions.Options.Options.Create(new fuseraft.Web.Services.Users.AuthOptions()), accounts.Audit));
 
         private sealed class State(WebUser user) : Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider
         {

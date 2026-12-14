@@ -43,6 +43,9 @@ public static class AuditEvents
     public const string WorkspaceRootsChanged = "workspaceRootsChanged";
     public const string HomeChanged           = "homeChanged";
     public const string PasswordChangeFailed  = "passwordChangeFailed";
+    public const string TwoStepEnabled        = "twoStepEnabled";
+    public const string TwoStepRemoved        = "twoStepRemoved";
+    public const string RecoveryCodesMade     = "recoveryCodesMade";
 
     public const string InviteCreated  = "inviteCreated";
     public const string InviteRevoked  = "inviteRevoked";
@@ -114,6 +117,9 @@ public static class AuditEvents
         UserEnabled           => "Account enabled",
         PasswordChanged       => "Password changed",
         PasswordChangeFailed  => "Password change refused",
+        TwoStepEnabled        => "Two-step sign-in on",
+        TwoStepRemoved        => "Two-step sign-in off",
+        RecoveryCodesMade     => "Recovery codes made",
         LoginLinked           => "Sign-on linked",
         LoginUnlinked         => "Sign-on unlinked",
         EmailChanged          => "Email changed",

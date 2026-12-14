@@ -4,6 +4,7 @@
 @inject UserStore Store
 @inject CurrentUser Current
 @inject InviteStore Invites
+@inject TwoStepService TwoStep
 @inject fuseraft.Web.Services.Sandbox.Sandbox Sandbox
 @inject NavigationManager Nav
 
@@ -59,6 +60,17 @@
                     <td class="muted">
                         @(u.PasswordHash is null ? "" : "password")
                         @(u.Logins.Count > 0 ? $"{(u.PasswordHash is null ? "" : " + ")}sign-on" : "")
+                        @if (u.PasswordHash is not null)
+                        {
+                            @if (u.TwoStep is { } t)
+                            {
+                                <div title="@t.RecoveryCodes.Count recovery codes left">two-step on</div>
+                            }
+                            else if (TwoStep.IsRequired(u))
+                            {
+                                <div>two-step required; set up at next sign-in</div>
+                            }
+                        }
                     </td>
                     <td>
                         @if (u.IsAdmin)
@@ -91,9 +103,19 @@
                             <button class="btn btn-sm btn-danger" @onclick="() => Run(() => Store.Delete(u.Id, Current.Actor), done: () => _deleteId = null)">Remove</button>
                             <button class="btn btn-sm" @onclick="() => _deleteId = null">Cancel</button>
                         }
+                        else if (_resetTwoStepId == u.Id)
+                        {
+                            <span>Turn off <strong>@u.UserName</strong>'s two-step sign-in and end their sign-ins?@(TwoStep.IsRequired(u) ? " They'll set it up again when they next sign in." : "")</span>
+                            <button class="btn btn-sm btn-danger" @onclick="() => Run(() => Store.ResetTwoStep(u.Id, Current.Actor), done: () => _resetTwoStepId = null)">Turn off</button>
+                            <button class="btn btn-sm" @onclick="() => _resetTwoStepId = null">Cancel</button>
+                        }
                         else
                         {
                             <button class="btn btn-sm" @onclick="() => { _resetId = u.Id; _resetPassword = string.Empty; }">Password</button>
+                            @if (u.TwoStep is not null && u.Id != Current.User.Id)
+                            {
+                                <button class="btn btn-sm" title="For someone who lost their phone and their recovery codes" @onclick="() => _resetTwoStepId = u.Id">Reset two-step</button>
+                            }
                             <button class="btn btn-sm" @onclick="() => Run(() => Store.Update(u.Id, x => x.IsAdmin = !x.IsAdmin, Current.Actor))">@(u.IsAdmin ? "Make user" : "Make admin")</button>
                             @if (u.Id != Current.User.Id)
                             {
@@ -186,6 +208,7 @@
 </div>
 
 @code {
+    private string? _resetTwoStepId;
     private IReadOnlyList<WebUser> _users = [];
     private IReadOnlyList<Invite> _invites = [];
     private string? _newCode, _inviteNote;

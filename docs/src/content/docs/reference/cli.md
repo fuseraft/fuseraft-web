@@ -37,22 +37,24 @@ fuseraft-web users admin <name> on|off
 fuseraft-web users disable <name>
 fuseraft-web users enable <name>
 fuseraft-web users remove <name>
+fuseraft-web users reset-two-step <name>    # turns off two-step sign-in, for a lost phone
 ```
 
 | Command | |
 |---|---|
-| `list` | Every account, its role, and whether it's disabled |
+| `list` | Every account, its role, whether it has two-step sign-in, and whether it's disabled |
 | `add` | Create an account; `--admin` makes it an admin |
 | `passwd` | Set a new password, and end the account's sign-ins |
 | `admin` | Promote or demote |
 | `disable` | Block sign-in and end the account's sign-ins at once |
 | `enable` | Allow sign-in again |
 | `remove` | Delete the account. Its fuseraft home stays on disk |
+| `reset-two-step` | Turn off the account's [two-step sign-in](/fuseraft-web/guides/accounts/#two-step-sign-in) and end its sign-ins, for someone who lost their phone and recovery codes |
 
 Set `FUSERAFT_WEB_PASSWORD` to skip the password prompt. Passwords are at least 10 characters. The
 last admin can't be demoted, disabled or removed.
 
-This is also how to recover a locked-out admin: `passwd` them, or `add` a new admin.
+This is also how to recover a locked-out admin: `passwd` them, `reset-two-step` them, or `add` a new admin.
 
 ## `fuseraft-web invites`
 
