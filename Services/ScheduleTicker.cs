@@ -55,7 +55,12 @@ public sealed class ScheduleTicker(
             var started = DateTimeOffset.UtcNow;
             var home    = cli.ForUser(user);
             var keys    = await profiles.For(user).KeyEnvironmentAsync();
-            await home.RunAsync(keys, "schedule", "run");
+            try { await home.RunAsync(keys, "schedule", "run"); }
+            catch (FuseraftCliException ex)
+            {
+                // It exits 1 when a job failed, which is when its owner most wants to hear: still report what ran.
+                logger.LogWarning("A scheduled job of {User} failed, or its tick did: {Error}", user.UserName, ex.Message);
+            }
             if (JobFinished is not null && AnyJobRewrittenSince(user, started))
                 Report(users.Find(user.Id) ?? user, await home.ListAsync<WireScheduledJob>("schedule", "list", "--json"), started);
         }
