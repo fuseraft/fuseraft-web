@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using fuseraft.Web.Models;
 using fuseraft.Web.Services;
+using fuseraft.Web.Services.Cli;
 using fuseraft.Web.Services.Users;
 
 namespace FuseraftWeb.Tests;
@@ -42,6 +43,25 @@ public sealed class ScheduleTickerTests : IDisposable
         var (user, job) = Assert.Single(_finished);
         Assert.Equal((bob.Id, "nightly", 1), (user.Id, job.Name, job.LastExitCode));
         Assert.Equal(["schedule", "run"], Assert.Single(_cli.Runs));
+    }
+
+    [Fact]
+    public async Task Tick_ThatExitsNonZero_StillReportsTheJobThatFailed()
+    {
+        var bob = _accounts.Add("bob");
+        var dir = Directory.CreateDirectory(Path.Combine(bob.Home, "schedule")).FullName;
+        _cli.OnRun = _ =>
+        {
+            File.WriteAllText(Path.Combine(dir, "nightly.yaml"), "");
+            _cli.Responses["schedule list --json"] =
+                $$"""{"protocolVersion":1,"items":[{{Job("nightly", DateTimeOffset.UtcNow, 3)}}]}""";
+            throw new FuseraftCliException("fuseraft schedule exited with code 1.");
+        };
+
+        await _ticker.TickAsync();
+
+        var (_, job) = Assert.Single(_finished);
+        Assert.Equal(("nightly", 3), (job.Name, job.LastExitCode));
     }
 
     [Fact]
