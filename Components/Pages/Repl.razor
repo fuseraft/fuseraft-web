@@ -440,6 +440,22 @@ else
             </div>
 
             <div class="repl-dock">
+                @if (session.Todo.Count > 0)
+                {
+                    var todoDone = session.Todo.Count(t => t.Status == "completed");
+                    var allDone  = todoDone == session.Todo.Count;
+                    @* The model's to-do list: open while work is left, folded to its count once it's all done. *@
+                    <details class="repl-todo" open="@(!allDone)">
+                        <summary>To-do · @(allDone ? $"all {todoDone} done" : $"{todoDone} of {session.Todo.Count} done")</summary>
+                        <ul>
+                            @foreach (var item in session.Todo)
+                            {
+                                var state = item.Status switch { "completed" => "done", "in_progress" => "doing", _ => "todo" };
+                                <li class="repl-todo-@state"><span class="repl-todo-mark">@(state switch { "done" => "✓", "doing" => "◐", _ => "○" })</span>@item.Content</li>
+                            }
+                        </ul>
+                    </details>
+                }
                 <div class="repl-input-area">
                     @if (_attachments.Count > 0 || _attachError is not null)
                     {

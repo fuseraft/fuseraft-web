@@ -29,6 +29,9 @@ public sealed record ReplMessage(string Role, string Text, IReadOnlyList<string>
 /// <summary>An <c>ask_user</c> question waiting for the chat's owner.</summary>
 public sealed record ReplQuestion(string Question, IReadOnlyList<string> Options, bool AllowOther);
 
+/// <summary>One item of the model's to-do list; <see cref="Status"/> is <c>pending</c>, <c>in_progress</c> or <c>completed</c>.</summary>
+public sealed record ReplTodoItem(string Content, string Status);
+
 /// <summary>Something in a chat its owner may want to hear about while looking elsewhere.</summary>
 public enum ReplAlert { Replied, Question, Failed }
 
@@ -53,6 +56,8 @@ public sealed class ActiveReplSession : IDisposable
     public string?    Error          { get; set; }
     /// <summary>The agent's open question; the reply waits until it's answered or skipped.</summary>
     public ReplQuestion? Question    { get; set; }
+    /// <summary>The model's whole to-do list, from the latest <c>todo</c> event (fuseraft v1.50.0 or later); empty when it has none.</summary>
+    public IReadOnlyList<ReplTodoItem> Todo { get; set; } = [];
     /// <summary>The chat takes messages and commands while it's busy (fuseraft v1.20.0 or later).</summary>
     public bool       InputWhileBusy { get; init; }
     /// <summary>The chat's tools, from its <c>tools</c> event; null with a fuseraft from before v1.27.0.</summary>
@@ -442,6 +447,16 @@ public sealed class ReplService : IDisposable
                 }
                 break;
 
+            case "todo":
+                // The whole list each time: it replaces the last.
+                var todo = new List<ReplTodoItem>();
+                if (root.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+                    foreach (var item in itemsEl.EnumerateArray())
+                        if (Str(item, "content") is { Length: > 0 } content)
+                            todo.Add(new ReplTodoItem(content, Str(item, "status") ?? "pending"));
+                s.Todo = todo;
+                break;
+
             case "text":
             case "info":
                 // Slash-command output, pre-rendered as Markdown.
@@ -705,6 +720,7 @@ public sealed class ReplService : IDisposable
             s.ChangedFiles.Clear();
         }
         s.StatusLine = null;
+        s.Todo       = [];
     }
 
     private static void MarkDelivered(ActiveReplSession s)
