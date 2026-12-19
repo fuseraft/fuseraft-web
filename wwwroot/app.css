@@ -2001,6 +2001,13 @@ code, pre, .mono { font-family: var(--mono); }
 .repl-view { flex: 1; display: flex; flex-direction: column; }
 .repl-view .repl-transcript { flex: 1; }
 .repl-dock { position: sticky; bottom: 0; background: var(--bg); padding-bottom: 20px; }
+.repl-todo { margin: 0 0 8px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 12px; color: var(--muted); }
+.repl-todo summary { cursor: pointer; font-weight: 600; color: inherit; }
+.repl-todo ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; }
+.repl-todo li { display: flex; gap: 6px; line-height: 1.5; }
+.repl-todo-mark { flex-shrink: 0; width: 1em; text-align: center; }
+.repl-todo-done { text-decoration: line-through; opacity: .7; }
+.repl-todo-doing { color: var(--fg, inherit); }
 .repl-session-cwd { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repl-send-hint { margin-left: auto; }
 

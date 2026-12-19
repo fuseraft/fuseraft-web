@@ -197,6 +197,28 @@ public sealed class ReplServiceTests : IDisposable
         Assert.Empty(chat.Messages);
     }
 
+    [Fact]
+    public async Task Todo_ReplacesTheList_AndClearEmptiesIt()
+    {
+        var (repl, bob, key, bridge) = await ReplyInProgressAsync();
+        bridge.Send(new { type = "todo", items = new[] { new { content = "Boil water", status = "completed" }, new { content = "Steep tea", status = "in_progress" } } })
+              .Send(new { type = "todo", items = new[] { new { content = "Boil water", status = "completed" }, new { content = "Steep tea", status = "completed" }, new { content = "Serve", status = "pending" } } });
+        await Wait.UntilAsync(() => repl.GetSession(bob, key)!.Todo.Count == 3, "the second list");
+
+        var chat = repl.GetSession(bob, key)!;
+        Assert.Equal(["completed", "completed", "pending"], chat.Todo.Select(t => t.Status));
+        Assert.Equal("Serve", chat.Todo[2].Content);
+
+        bridge.Send(new { type = "message_end", turnIndex = 1, toolCalls = Array.Empty<string>() });
+        await Wait.UntilAsync(() => repl.GetSession(bob, key)!.Status == ReplStatus.Idle, "the reply to end");
+        repl.SendMessage(bob, key, "/clear");
+        bridge.Send(new { type = "cleared", sessionId = "r9", previousSessionId = "r1" })
+              .Send(new { type = "message_end", turnIndex = 0, toolCalls = Array.Empty<string>() });
+        await Wait.UntilAsync(() => repl.GetSession(bob, key)!.Todo.Count == 0, "the list to go with the old chat");
+
+        Assert.Equal("r9", repl.GetSession(bob, key)!.SessionId);
+    }
+
     private static object Tools(bool matchesDefaults = true, bool shellOn = true) => new
     {
         type = "tools", safeMode = false, active = 3, matchesDefaults,

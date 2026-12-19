@@ -24,6 +24,10 @@ A model that exposes its reasoning shows it under **Thinking**. Below a reply ar
 changed, which show their diff when clicked, and the tokens it used. The bar above the chat shows how
 full the context window is; hover it for the chat's token totals.
 
+When the agent keeps a to-do list for longer work, it's pinned above the prompt as a checklist that
+updates as it goes, and folds to its count once everything is done. Added in v0.20.0; it needs
+fuseraft CLI 1.50.0 or later, which the container image ships.
+
 **Changes** lists every file the chat has changed, and **Export** downloads the chat as Markdown.
 A diff is against the last commit, so it includes anything else not yet committed; it needs the
 workspace to be a git repository.
