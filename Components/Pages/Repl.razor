@@ -451,7 +451,8 @@ else
                             @foreach (var item in session.Todo)
                             {
                                 var state = item.Status switch { "completed" => "done", "in_progress" => "doing", _ => "todo" };
-                                <li class="repl-todo-@state"><span class="repl-todo-mark">@(state switch { "done" => "✓", "doing" => "◐", _ => "○" })</span>@item.Content</li>
+                                @* The open and half-filled circles are drawn in CSS: some fonts have no ◐, or a tiny one. *@
+                                <li class="repl-todo-@state"><span class="repl-todo-mark">@(state == "done" ? "✓" : "")</span><span class="repl-todo-text">@item.Content</span></li>
                             }
                         </ul>
                     </details>
