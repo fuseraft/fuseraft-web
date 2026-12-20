@@ -278,14 +278,19 @@ public sealed class DaemonConnectionTests
     [Fact]
     public async Task Disconnect_StopsReconnecting()
     {
-        // Long enough that polling can't miss the Reconnecting state, which ends when the retry starts.
-        var retry = TimeSpan.FromSeconds(1);
+        var retry = TimeSpan.FromMilliseconds(200);
         var c = await ConnectedAsync(retry);
+        // From the event itself: on a busy machine, polling for the state could miss it.
+        var disconnected = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        c.Changed += () =>
+        {
+            if (!disconnected.Task.IsCompleted && c is { State: DaemonState.Reconnecting, NextAttempt: not null })
+                disconnected.TrySetResult(c.DisconnectAsync());
+        };
         First.Close();
-        await Eventually(() => c.State == DaemonState.Reconnecting ? c : null);
 
-        await c.DisconnectAsync();
-        await Task.Delay(retry * 1.5);
+        await (await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+        await Task.Delay(retry * 3);
 
         Assert.Equal((DaemonState.Disconnected, 1), (c.State, Attempts));
     }

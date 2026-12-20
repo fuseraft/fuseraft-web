@@ -218,13 +218,14 @@ public sealed record ServerAuditEntry
 /// <summary>
 /// This server's own audit log, <c>audit.jsonl</c> in the data directory: sign-ins and what people change, chained like
 /// the bot audit logs (<see cref="AuditChain"/>). The <c>users</c> and <c>invites</c> commands write to it from another
-/// process, so appends hold a lock file. Never write a secret here: passwords, keys, codes and tokens stay out.
+/// process, so appends hold a lock file. An entry that can't be written yet is kept in memory and tried again, in order.
+/// Never write a secret here: passwords, keys, codes and tokens stay out.
 /// </summary>
 /// <param name="rotateBytes">Start a new file once the current one is this big; 0 never does.</param>
 /// <param name="groupReadable">Make the files readable by the server account's group, for a log forwarder.</param>
 /// <param name="config">The settings in force, read at each write so an admin's change applies at once; overrides the two above.</param>
 public sealed class ServerAudit(string path, bool recordAddresses = true, ILogger<ServerAudit>? log = null, long rotateBytes = 0,
-    bool groupReadable = false, AuditConfig? config = null)
+    bool groupReadable = false, AuditConfig? config = null) : IDisposable
 {
     private bool RecordAddresses => config?.Current.RecordAddresses ?? recordAddresses;
     private long RotateBytes => config is { } c ? (long)c.Current.RotateMb * 1024 * 1024 : rotateBytes;
@@ -237,6 +238,22 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
 
     private readonly ILogger _log = log ?? NullLogger<ServerAudit>.Instance;
     private int _failed;
+
+    private sealed class Pending(ServerAuditEntry entry)
+    {
+        public ServerAuditEntry Entry { get; set; } = entry;
+        public bool Tried   { get; set; }
+        public bool Written { get; set; }
+    }
+
+    private const int BatchSize = 200;
+
+    // Entries not on disk yet, oldest first; locked by itself, and changed at the front only while holding _writing.
+    private readonly List<Pending> _queue = [];
+    private readonly object _writing = new();
+    private bool   _failing;
+    private bool   _disposed;
+    private Timer? _retry;
 
     public string Path => path;
 
@@ -271,13 +288,22 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
     /// <summary>Raised after each entry this process writes; the commands' entries, from another process, aren't.</summary>
     public event Action<ServerAuditEntry>? Recorded;
 
-    /// <summary>How many entries this process couldn't write since it started.</summary>
+    /// <summary>How many entries are kept in memory until the log can be written.</summary>
+    public int Waiting { get { lock (_queue) return _queue.Count; } }
+
+    internal int MaxWaiting { get; init; } = 10_000;
+    internal TimeSpan RetryEvery { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How many entries this process lost since it started, because too many were waiting already.</summary>
     public int FailedWrites => Volatile.Read(ref _failed);
 
     /// <summary>Tests set the clock.</summary>
     internal Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
 
-    /// <summary>Records one event, chained to the last. Never throws: a log that can't be written mustn't stop a sign-in.</summary>
+    /// <summary>
+    /// Records one event, chained to the last. Never throws: a log that can't be written mustn't stop a sign-in. Null when
+    /// it isn't on disk yet, or (<see cref="FailedWrites"/>) is lost.
+    /// </summary>
     /// <param name="withAddress">Overrides the setting for this line.</param>
     public ServerAuditEntry? Record(string category, string evt, AuditActor by, string? target = null, string? detail = null,
         string outcome = "ok", string? scope = null, bool? withAddress = null) =>
@@ -288,35 +314,129 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
             Target = target, Detail = Clip(detail), Scope = scope,
         });
 
-    private ServerAuditEntry? Write(ServerAuditEntry entry)
+    /// <param name="keep">Try again later if it can't be written now.</param>
+    private ServerAuditEntry? Write(ServerAuditEntry entry, bool keep = true)
     {
-        var evt = entry.Event;
-        entry = entry with { At = Now() };
+        var item = new Pending(entry with { At = Now() });
+        lock (_queue)
+        {
+            if (_queue.Count >= MaxWaiting)
+            {
+                Interlocked.Increment(ref _failed);
+                _log.LogError("Lost {Event}: {Count} entries are already waiting for the audit log {Path}", entry.Event, _queue.Count, path);
+                return null;
+            }
+            _queue.Add(item);
+        }
+        List<ServerAuditEntry> written = [];
+        lock (_writing)
+        {
+            // Whoever wrote or tried the entries ahead of this one did it too.
+            while (!item.Tried) WriteBatch(written);
+            if (!item.Written && !keep) lock (_queue) _queue.Remove(item);
+        }
+        Announce(written);
+        return item.Written ? item.Entry : null;
+    }
+
+    /// <summary>Writes the entries that are waiting. False if some still are.</summary>
+    public bool Flush()
+    {
+        List<ServerAuditEntry> written = [];
+        lock (_writing)
+            while (Waiting > 0 && WriteBatch(written)) { }
+        Announce(written);
+        return Waiting == 0;
+    }
+
+    // Called holding _writing. Adds what it wrote to written.
+    private bool WriteBatch(List<ServerAuditEntry> written)
+    {
+        List<Pending> batch;
+        lock (_queue) batch = [.. _queue.Take(BatchSize)];
+        var entries = new List<ServerAuditEntry>(batch.Count);
         try
         {
-            using var _ = Lock();
+            using var _ = Lock(_failing ? TimeSpan.Zero : TimeSpan.FromSeconds(10));
             var (seq, prev) = Tail();
             if (RotateBytes is var limit && limit > 0 && File.Exists(path) && new FileInfo(path).Length >= limit) Rotate();
-            entry = entry with { Seq = seq + 1, Prev = prev, Hash = "" };
-            var (line, hash) = AuditChain.Seal(JsonSerializer.Serialize(entry, Json));
-            var created = !File.Exists(path);
-            using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
+            var text = new StringBuilder();
+            foreach (var item in batch)
             {
-                stream.Write(Encoding.UTF8.GetBytes(line + "\n"));
+                var entry = item.Entry with { Seq = ++seq, Prev = prev, Hash = "" };
+                (var line, prev) = AuditChain.Seal(JsonSerializer.Serialize(entry, Json));
+                entries.Add(entry with { Hash = prev });
+                text.Append(line).Append('\n');
+            }
+            Append(Encoding.UTF8.GetBytes(text.ToString()));
+        }
+        catch (Exception ex)
+        {
+            int waiting;
+            lock (_queue)
+            {
+                foreach (var item in _queue) item.Tried = true;
+                waiting = _queue.Count;
+            }
+            if (!_failing) _log.LogError(ex, "Couldn't write to the audit log {Path}; keeping {Count} entries to try again", path, waiting);
+            _failing = true;
+            if (!_disposed) (_retry ??= new Timer(_ => Flush())).Change(RetryEvery, Timeout.InfiniteTimeSpan);
+            return false;
+        }
+        for (var i = 0; i < batch.Count; i++)
+        {
+            batch[i].Entry = entries[i];
+            batch[i].Tried = batch[i].Written = true;
+        }
+        lock (_queue) _queue.RemoveRange(0, batch.Count);
+        written.AddRange(entries);
+        if (_failing) _log.LogInformation("The audit log {Path} can be written again", path);
+        _failing = false;
+        return true;
+    }
+
+    private void Append(byte[] lines)
+    {
+        var created = !File.Exists(path);
+        // Unbuffered, so nothing is left for Dispose to write after a failure.
+        using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read, bufferSize: 0))
+        {
+            var start = stream.Length;
+            try
+            {
+                stream.Write(lines);
                 stream.Flush(flushToDisk: true);
             }
-            if (created && !OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixMode());
-            entry = entry with { Hash = hash };
+            catch
+            {
+                // A full disk can take part of it; they're all written again later.
+                try { stream.SetLength(start); } catch (IOException) { }
+                throw;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        if (created && !OperatingSystem.IsWindows())
+            try { File.SetUnixFileMode(path, UnixMode()); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log.LogWarning(ex, "Couldn't set the mode of {Path}", path); }
+    }
+
+    private void Announce(List<ServerAuditEntry> written)
+    {
+        foreach (var entry in written)
+            try { Recorded?.Invoke(entry); }
+            catch (Exception ex) { _log.LogWarning(ex, "A listener to the audit log failed"); }
+    }
+
+    /// <summary>Tries a last time to write what's waiting.</summary>
+    public void Dispose()
+    {
+        lock (_writing)
         {
-            Interlocked.Increment(ref _failed);
-            _log.LogError(ex, "Couldn't write {Event} to the audit log {Path}", evt, path);
-            return null;
+            if (_disposed) return;
+            _disposed = true;
+            _failing  = false; // worth waiting for the lock once more
+            _retry?.Dispose();
         }
-        try { Recorded?.Invoke(entry); }
-        catch (Exception ex) { _log.LogWarning(ex, "A listener to the audit log failed"); }
-        return entry;
+        if (!Flush()) _log.LogError("Lost {Count} entries that couldn't be written to the audit log {Path} before stopping", Waiting, path);
     }
 
     /// <summary>The whole log, oldest first. Lines that don't parse are skipped here; <see cref="Verify"/> reports them.</summary>
@@ -440,7 +560,7 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
             Detail = Clip($"{gone.Count} file{(gone.Count == 1 ? "" : "s")} ({string.Join(", ", gone.Select(g => g.Name))}), " +
                           $"ending with head {last.Hash}{(intact ? "" : "; the log wasn't intact when they were deleted")}"),
             PrunedTo = last.Seq, PrunedHead = last.Hash,
-        });
+        }, keep: false);
         if (recorded is null) return "The deletion couldn't be recorded, so nothing was deleted.";
         foreach (var g in gone)
         {
@@ -458,7 +578,9 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
     private void Rotate()
     {
         if (AuditFiles.Lines(path).FirstOrDefault() is not { } first) return;
-        var e = JsonSerializer.Deserialize<ServerAuditEntry>(first, Json);
+        ServerAuditEntry? e;
+        try { e = JsonSerializer.Deserialize<ServerAuditEntry>(first, Json); }
+        catch (JsonException) { return; }
         if (e is null) return;
         var target = System.IO.Path.Combine(Folder, AuditSegment.NameFor(e.At, e.Seq));
         for (var n = 2; File.Exists(target); n++) target = System.IO.Path.Combine(Folder, AuditSegment.NameFor(e.At, e.Seq, n));
@@ -530,10 +652,10 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
 
     private static string? Clip(string? detail) => detail is { Length: > 500 } ? detail[..499] + "…" : detail;
 
-    private FileStream Lock()
+    private FileStream Lock(TimeSpan wait)
     {
         Directory.CreateDirectory(Folder);
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow + wait;
         while (true)
         {
             try { return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }

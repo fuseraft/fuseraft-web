@@ -20,7 +20,8 @@ public static class InvitesCommand
             .AddEnvironmentVariables()
             .Build();
         var web   = config.GetSection("Fuseraft").Get<WebOptions>() ?? new WebOptions();
-        var store = new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json"), ServerAudit.For(web, AuditConfig.For(config, web)));
+        var audit = ServerAudit.For(web, AuditConfig.For(config, web));
+        var store = new InviteStore(Path.Combine(web.ResolvedDataDirectory, "invites.json"), audit);
         try
         {
             return Execute(store, args, Console.Out);
@@ -29,6 +30,11 @@ public static class InvitesCommand
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
+        }
+        finally
+        {
+            audit.Dispose();
+            if (audit.Waiting > 0) Console.Error.WriteLine($"Warning: couldn't record this in the audit log {audit.Path}.");
         }
     }
 

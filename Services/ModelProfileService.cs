@@ -42,22 +42,18 @@ public sealed class ModelProfileService
         _home         = home;
         _keyNamespace = keyNamespace;
         _useKeychain  = useKeychain;
-        _ = LoadAsync();
+        Load();
     }
 
-    private async Task LoadAsync()
+    // A small file, read once: in the background it could still be open after this service's owner is done with the folder.
+    private void Load()
     {
-        await _lock.WaitAsync();
         try
         {
-            if (!File.Exists(ProfilesFilePath)) return;
-            var json   = await File.ReadAllTextAsync(ProfilesFilePath);
-            var loaded = JsonSerializer.Deserialize<List<ModelProfile>>(json, JsonOpts) ?? [];
-            _profiles.Clear();
-            _profiles.AddRange(loaded);
+            if (File.Exists(ProfilesFilePath))
+                _profiles.AddRange(JsonSerializer.Deserialize<List<ModelProfile>>(File.ReadAllText(ProfilesFilePath), JsonOpts) ?? []);
         }
         catch { /* load is best-effort; corrupt file is silently skipped */ }
-        finally { _lock.Release(); }
     }
 
     public async Task<IReadOnlyList<ModelProfile>> ListAsync()
