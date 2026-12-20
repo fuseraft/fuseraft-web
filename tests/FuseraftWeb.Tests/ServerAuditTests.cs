@@ -43,10 +43,13 @@ public sealed class ServerAuditTests : IDisposable
         var shell  = new ServerAudit(LogPath);
 
         Parallel.For(0, 200, i => (i % 2 == 0 ? server : shell).Record(AuditEvents.User, AuditEvents.UserCreated, Alice, $"u{i}"));
+        // On a slow disk one may have given up waiting for the other; what it kept is written now.
+        Assert.True(server.Flush() && shell.Flush());
 
         var check = server.Verify();
         Assert.True(check.Intact, check.Problem);
         Assert.Equal(200, check.Lines);
+        Assert.Equal(200, server.Read().Select(e => e.Target).Distinct().Count());
     }
 
     [Fact]
@@ -86,13 +89,79 @@ public sealed class ServerAuditTests : IDisposable
     }
 
     [Fact]
+    public void Entries_that_cant_be_written_are_kept_and_written_in_order_later()
+    {
+        using var audit = new ServerAudit(LogPath) { RetryEvery = TimeSpan.FromHours(1) };
+        var heard = new List<string?>();
+        audit.Recorded += e => heard.Add(e.Target);
+        audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "before");
+        File.Delete(LogPath + ".lock");
+        Directory.CreateDirectory(LogPath + ".lock");
+
+        Assert.Null(audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "one"));
+        Assert.Null(audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "two"));
+        Assert.Equal((2, 0), (audit.Waiting, audit.FailedWrites));
+        Directory.Delete(LogPath + ".lock");
+        Assert.NotNull(audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "three"));
+
+        Assert.Equal(0, audit.Waiting);
+        Assert.True(audit.Verify().Intact);
+        Assert.Equal(["before", "one", "two", "three"], audit.Read().Select(e => e.Target));
+        Assert.Equal(["before", "one", "two", "three"], heard);
+    }
+
+    [Fact]
+    public async Task Kept_entries_are_written_without_another_event()
+    {
+        using var audit = new ServerAudit(LogPath) { RetryEvery = TimeSpan.FromMilliseconds(20) };
+        Directory.CreateDirectory(LogPath + ".lock");
+        audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "alice");
+        Directory.Delete(LogPath + ".lock");
+
+        for (var i = 0; i < 1000 && audit.Waiting > 0; i++) await Task.Delay(10);
+
+        Assert.Equal("alice", Assert.Single(audit.Read()).Target);
+    }
+
+    [Fact]
+    public void Stopping_writes_what_is_kept()
+    {
+        var audit = new ServerAudit(LogPath) { RetryEvery = TimeSpan.FromHours(1) };
+        Directory.CreateDirectory(LogPath + ".lock");
+        audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "alice");
+        Directory.Delete(LogPath + ".lock");
+
+        audit.Dispose();
+
+        Assert.Single(audit.Read());
+    }
+
+    [Fact]
+    public void A_deletion_that_cant_be_recorded_isnt_made_or_recorded_later()
+    {
+        using var audit = new ServerAudit(LogPath, rotateBytes: 1) { RetryEvery = TimeSpan.FromHours(1) };
+        audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "alice");
+        audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "alice");
+        var file = Assert.Single(audit.Segments());
+        File.Delete(LogPath + ".lock");
+        Directory.CreateDirectory(LogPath + ".lock");
+
+        Assert.Contains("nothing was deleted", audit.Prune(file.Name, Alice));
+
+        Assert.Equal(0, audit.Waiting);
+        Assert.True(File.Exists(file.Path));
+    }
+
+    [Fact]
     public void A_log_that_cant_be_written_is_counted_not_thrown()
     {
-        var audit = new ServerAudit(Path.Combine(_dir, "audit.jsonl", "nested", "audit.jsonl"));
+        using var audit = new ServerAudit(Path.Combine(_dir, "audit.jsonl", "nested", "audit.jsonl")) { MaxWaiting = 1 };
         File.WriteAllText(Path.Combine(_dir, "audit.jsonl"), "");
 
         Assert.Null(audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "alice"));
-        Assert.Equal(1, audit.FailedWrites);
+        Assert.Equal((1, 0), (audit.Waiting, audit.FailedWrites));
+        Assert.Null(audit.Record(AuditEvents.Auth, AuditEvents.SignIn, Alice, "alice"));
+        Assert.Equal((1, 1), (audit.Waiting, audit.FailedWrites));
     }
 
     [Fact]

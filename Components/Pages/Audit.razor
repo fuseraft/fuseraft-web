@@ -16,10 +16,16 @@
         too, with what its rules allowed, asked about or refused and who answered.</p>
 </div>
 
+@if (Log.Waiting is > 0 and var waiting)
+{
+    <div class="error-banner">@waiting @(waiting == 1 ? "event is" : "events are") waiting to be written to the audit log. The server keeps trying,
+        but they're lost if it stops first. See the server's log for why.</div>
+}
+
 @if (Log.FailedWrites > 0)
 {
-    <div class="error-banner">@Log.FailedWrites @(Log.FailedWrites == 1 ? "event" : "events") couldn't be written to the audit log since the server
-        started. See the server's log for why.</div>
+    <div class="error-banner">@Log.FailedWrites @(Log.FailedWrites == 1 ? "event was" : "events were") lost since the server started, because too many were
+        waiting to be written to the audit log. See the server's log for why.</div>
 }
 
 @if (!Checkpoints.WebhooksOn && !Checkpoints.EmailOn && !Config.Current.ForwardsToStdout)

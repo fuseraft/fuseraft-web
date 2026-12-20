@@ -64,6 +64,11 @@ for example `audit-20261213-0000000001.jsonl`, and a new `audit.jsonl` starts. I
 carries the hash of the last line before it, so the chain runs on across files. The Audit page,
 exports and checkpoints read them all as one log.
 
+If the log can't be written, because the disk is full, say, what people do isn't stopped. The server
+keeps the events in memory, up to 10,000, and tries again every few seconds. They're then written in
+order, with the times they happened. The Audit page says how many are waiting; they're lost if the
+server stops before it can write them.
+
 To check the files themselves, give them to `verify.py` oldest first:
 
 ```sh
