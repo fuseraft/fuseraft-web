@@ -139,6 +139,10 @@ else if (_settings.Count > 0)
         new("Tools",       []),
         new("Memory",      ["memory"]),
         new("Sub-agents",  ["subagent"]),
+        new("Goals",       ["goal"]),
+        new("Instructions", ["instructions"]),
+        new("Shell commands", ["shell"]),
+        new("MCP servers", ["mcp"]),
         new("Skills",      ["skills", "skillCuration"]),
         new("Telemetry",   ["telemetry"]),
     ];
@@ -249,9 +253,12 @@ else if (_settings.Count > 0)
     private static string Prefix(string key) => key[..key.IndexOf('.')];
 
     /// <summary>"maxTurnInputTokens" → "Max turn input tokens".</summary>
-    private static string Label(string key)
+    internal static string Label(string key)
     {
         if (Labels.TryGetValue(key, out var label)) return label;
+        // mcp.<server>.<field>: a server's name can hold dots, so the field is the last part.
+        if (key.StartsWith("mcp.", StringComparison.Ordinal))
+            return $"{key[4..key.LastIndexOf('.')]}: {Label("x" + key[key.LastIndexOf('.')..]).ToLowerInvariant()}";
         var name = key[(key.IndexOf('.') + 1)..];
         var words = System.Text.RegularExpressions.Regex.Split(name, "(?=[A-Z])")
             .Where(w => w.Length > 0)
