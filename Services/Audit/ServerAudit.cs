@@ -160,6 +160,8 @@ public static class AuditEvents
         SettingsChanged       => "Audit settings changed",
         "wake"                => "Woke",
         "wakeEnd"             => "Wake ended",
+        "teamRun"             => "Ran a team",
+        "teamRunEnd"          => "Team run ended",
         "allowed"             => "Allowed",
         "asked"               => "Asked",
         "refused"             => "Refused",

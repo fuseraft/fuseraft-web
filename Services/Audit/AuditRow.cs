@@ -67,6 +67,8 @@ public static class BotAuditText
         {
             "wake"     => $"woke: {e.Detail}",
             "wakeEnd"  => $"wake ended: {e.Detail}",
+            "teamRun"    => $"ran team {e.Detail}",
+            "teamRunEnd" => $"team run ended: {e.Detail}",
             "enabled"  => e.Detail ?? "enabled",
             "answered" => e.Detail ?? "",
             _          => what,
