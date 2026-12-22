@@ -1,0 +1,41 @@
+@* The team runs one bot wake started with bot_run_team: how each ended, what it cost, what was denied, and its last message. *@
+@if (Runs.Count > 0)
+{
+    <div class="bot-team-runs">
+        @foreach (var t in Runs)
+        {
+            <details class="bot-team-run">
+                <summary>
+                    <span class="status-badge @OutcomeClass(t.Outcome)">@t.Outcome</span>
+                    <strong>team @t.Team</strong>
+                    <span class="muted small">@t.Turns @(t.Turns == 1 ? "turn" : "turns") · @((t.InputTokens + t.OutputTokens).ToString("N0")) tokens@(Duration(t) is { } took ? $" · {took}" : "")@(t.SessionId is { } sid ? $" · session {sid}" : "")</span>
+                </summary>
+                <div class="small"><span class="muted">Task:</span> @t.Task</div>
+                @if (t.Error is { } err) { <div class="error-banner">@err</div> }
+                @foreach (var denied in t.Denied.Distinct()) { <div class="small">Denied: <Markdown Text="@denied" /></div> }
+                @if (t.Report is { Length: > 0 } report) { <div class="bot-team-report"><Markdown Text="@report" /></div> }
+                @if (t.EventsPath is { } path) { <div class="small muted" title="Every event the team run sent, one JSON object a line">Events: <code>@path</code></div> }
+            </details>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public List<WireBotTeamRun> Runs { get; set; } = [];
+
+    internal static string OutcomeClass(string outcome) => outcome switch
+    {
+        "complete"                                   => "badge-ok",
+        "failed" or "timedOut" or "overBudget"       => "badge-err",
+        "interrupted"                                => "badge-warn",
+        "running"                                    => "badge-blue badge-pulse",
+        _                                            => "badge-muted",
+    };
+
+    internal static string? Duration(WireBotTeamRun t)
+    {
+        if (t.EndedAt is not { } end) return null;
+        var span = end - t.StartedAt;
+        return span.TotalMinutes < 1 ? $"{Math.Max(1, (int)span.TotalSeconds)}s" : $"{(int)span.TotalMinutes} min";
+    }
+}

@@ -121,4 +121,43 @@ public sealed class BotServiceTests
         Assert.False(audit.Check.Intact);
         Assert.Equal("cut short", audit.Check.Problem);
     }
+
+    [Fact]
+    public async Task A_bots_teams_and_its_wakes_team_runs_are_read()
+    {
+        _cli.Responses["bot list --json"] = """
+            {"protocolVersion":1,"items":[{"name":"builder","description":"d","goal":"g","triggers":[],"allow":[],
+             "budget":{"maxWakesPerDay":24,"maxAudits":5,"maxMinutes":30,"maxTeamMinutes":90},
+             "teams":[{"name":"swe","path":"/srv/bob/p/.fuseraft/config/swe.yaml"}],
+             "lastRun":{"id":"r1","trigger":"manual","startedAt":"2026-12-21T10:00:00Z","outcome":"complete",
+               "teamRuns":[{"team":"swe","task":"Add a flag","startedAt":"2026-12-21T10:00:05Z","endedAt":"2026-12-21T10:03:05Z",
+                 "sessionId":"t1","outcome":"overBudget","turns":3,"inputTokens":9000,"outputTokens":1000,
+                 "denied":["git push (team swe)"],"eventsPath":"/h/.fuseraft/bots/p/builder/runs/r1/team-1.jsonl","error":"Stopped"}]},
+             "sourcePath":"/srv/bob/p/.fuseraft/bots/builder.md"}]}
+            """;
+
+        var bot = Assert.Single(await _bots.ListAsync("/srv/bob/p"));
+
+        Assert.Equal(("swe", 90), (Assert.Single(bot.Teams).Name, bot.Budget.MaxTeamMinutes));
+        var team = Assert.Single(bot.LastRun!.TeamRuns);
+        Assert.Equal(("overBudget", 3, 10_000L, "t1"), (team.Outcome, team.Turns, team.InputTokens + team.OutputTokens, team.SessionId));
+        Assert.Equal(["git push (team swe)"], team.Denied);
+        Assert.Equal("3 min", fuseraft.Web.Components.Shared.BotTeamRuns.Duration(team));
+    }
+
+    [Fact]
+    public async Task A_bot_from_an_older_cli_has_no_teams()
+    {
+        _cli.Responses["bot list --json"] = """
+            {"protocolVersion":1,"items":[{"name":"medic","description":"d","goal":"g","triggers":[],"allow":[],
+             "budget":{"maxWakesPerDay":24,"maxAudits":5,"maxMinutes":30},
+             "lastRun":{"id":"r1","trigger":"manual","startedAt":"2026-12-21T10:00:00Z","outcome":"complete"},"sourcePath":"/srv/bob/p/.fuseraft/bots/medic.md"}]}
+            """;
+
+        var bot = Assert.Single(await _bots.ListAsync("/srv/bob/p"));
+
+        Assert.Empty(bot.Teams);
+        Assert.Empty(bot.LastRun!.TeamRuns);
+        Assert.Equal(0, bot.Budget.MaxTeamMinutes);
+    }
 }

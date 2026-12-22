@@ -84,6 +84,7 @@ else
                 <button class="btn-icon" title="Dismiss" @onclick="() => _finished.RemoveAll(f => f.Run.Id == run.Id)">✕</button>
             </div>
             @if (run.Error is { } err) { <div class="error-banner">@err</div> }
+            <BotTeamRuns Runs="run.TeamRuns" />
             @if (run.Report is { Length: > 0 } report) { <Markdown Text="@report" /> }
         </div>
     </div>
@@ -242,7 +243,15 @@ else if (_bots is not null)
                                 @bot.WakesToday/@bot.Budget.MaxWakesPerDay wakes today
                                 @if (bot.Budget.MaxTokensPerDay > 0) { <text> · @bot.TokensToday.ToString("N0")/@bot.Budget.MaxTokensPerDay.ToString("N0") tokens</text> }
                                 · @bot.Budget.MaxMinutes min@(bot.Budget.MaxTokens > 0 ? $" and {bot.Budget.MaxTokens:N0} tokens" : "") per wake
+                                @if (bot.Teams.Count > 0 && bot.Budget.MaxTeamMinutes > 0) { <text> · @bot.Budget.MaxTeamMinutes min per team run</text> }
                             </dd>
+                            @if (bot.Teams.Count > 0)
+                            {
+                                <dt>Runs teams</dt>
+                                <dd title="It runs these with bot_run_team, under its own approvals and token budget.">
+                                    @foreach (var t in bot.Teams) { <code class="bot-rule" title="@t.Path">@t.Name</code> }
+                                </dd>
+                            }
                             <dt>Works in</dt><dd>@(bot.Workspace == "worktree" ? $"its own worktree, branch bots/{bot.Name}" : "this checkout")</dd>
                             @if (bot.LastRun is { } last)
                             {
@@ -257,6 +266,11 @@ else if (_bots is not null)
                                 <p>Enabling lets its triggers and <em>Wake</em> run @bot.Name here, with nobody asked, using the tools, approvals, triggers and budget above.
                                    A change to any of them turns it off until it's enabled again.</p>
                                 @if (bot.AnyShell) { <p class="text-warn">It may run any shell command with nobody asked.</p> }
+                                @if (bot.Teams.Count > 0)
+                                {
+                                    <p>It may run @(bot.Teams.Count == 1 ? "the team" : "the teams") @string.Join(", ", bot.Teams.Select(t => t.Path)), under the same approvals and budget.
+                                       A team file picks models and can start MCP servers; a change to one turns the bot off too.</p>
+                                }
                                 @if (bot.Tools is not null && bot.Triggers.Any(t => t.Event is "ciFailed" or "issueOpened"))
                                 {
                                     <p class="text-warn">GitHub events wake it, and anyone who can open an issue or push a branch writes their text. Keep its approvals narrow.</p>
@@ -473,6 +487,7 @@ else if (_bots is not null)
                     @foreach (var d in run.Denied) { <div class="small">Denied: <Markdown Text="@d" /></div> }
                     @if (run.FilesChanged.Count > 0) { <div class="small muted">Changed: @string.Join(", ", run.FilesChanged)</div> }
                     @if (run.Error is { } err) { <div class="error-banner">@err</div> }
+                    <BotTeamRuns Runs="run.TeamRuns" />
                     @if (run.Report is { Length: > 0 } report) { <Markdown Text="@report" /> }
                 </div>
             }

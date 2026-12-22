@@ -272,6 +272,8 @@ public sealed record WireBot
     public List<string>         Deny         { get; init; } = [];
     /// <summary><c>approvals.approvers</c>: who may approve each ask rule that names anyone (CLI 1.41.0+).</summary>
     public Dictionary<string, List<string>> Approvers { get; init; } = [];
+    /// <summary><c>teams</c>: the team files it may run with <c>bot_run_team</c> (CLI 1.53.0+).</summary>
+    public List<WireBotTeam>    Teams        { get; init; } = [];
 
     /// <summary>Nothing wakes the bot until a person enables it (again).</summary>
     public bool NeedsEnabling => Enablement is "notEnabled" or "changed";
@@ -320,6 +322,34 @@ public sealed record WireBotBudget
     public int MaxMinutes     { get; init; }
     public long MaxTokens       { get; init; }
     public long MaxTokensPerDay { get; init; }
+    /// <summary>Minutes one team run may take (CLI 1.53.0+); 0 from an older CLI.</summary>
+    public int MaxTeamMinutes   { get; init; }
+}
+
+/// <summary>A team file a bot may run.</summary>
+public sealed record WireBotTeam
+{
+    public string Name { get; init; } = "";
+    public string Path { get; init; } = "";
+}
+
+/// <summary>A team run a wake started with <c>bot_run_team</c> (CLI 1.53.0+).</summary>
+public sealed record WireBotTeamRun
+{
+    public string          Team         { get; init; } = "";
+    public string          Task         { get; init; } = "";
+    public DateTimeOffset  StartedAt    { get; init; }
+    public DateTimeOffset? EndedAt      { get; init; }
+    public string?         SessionId    { get; init; }
+    /// <summary><c>running</c>, <c>complete</c>, <c>failed</c>, <c>timedOut</c>, <c>overBudget</c> or <c>interrupted</c>.</summary>
+    public string          Outcome      { get; init; } = "";
+    public int             Turns        { get; init; }
+    public long            InputTokens  { get; init; }
+    public long            OutputTokens { get; init; }
+    public string?         Report       { get; init; }
+    public List<string>    Denied       { get; init; } = [];
+    public string?         EventsPath   { get; init; }
+    public string?         Error        { get; init; }
 }
 
 /// <summary>One wake of a bot, as <c>bot log --json</c> and <c>bot wake --json</c> describe it.</summary>
@@ -339,6 +369,8 @@ public sealed record WireBotRun
     public List<string>    Denied       { get; init; } = [];
     public List<string>    FilesChanged { get; init; } = [];
     public string?         Error        { get; init; }
+    /// <summary>The team runs it started; their tokens are in the run's own (CLI 1.53.0+).</summary>
+    public List<WireBotTeamRun> TeamRuns { get; init; } = [];
 
     public bool Failed => Outcome is "failed" or "timedOut" or "judgeFailed";
 }
