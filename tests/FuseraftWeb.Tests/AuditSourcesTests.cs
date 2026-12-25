@@ -97,6 +97,19 @@ public sealed class AuditSourcesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bot_is_labelled_with_the_project_the_CLI_recorded_outside_every_workspace_root()
+    {
+        const string project = "/var/lib/some/very/long/place/acme-api";
+        BotLogs.Put(_accounts.Alice.Home, project, "builder");
+        File.WriteAllText(Path.Combine(_accounts.Alice.Home, "bots", AuditFiles.ProjectSlug(project), "project.json"),
+            $$"""{ "path": "{{project}}" }""");
+
+        var labels = (await _sources.AllAsync(_accounts.Alice)).Select(s => s.Label).ToList();
+
+        Assert.Contains("builder · alice · acme-api", labels);
+    }
+
+    [Fact]
     public async Task A_crews_view_is_its_changes_and_its_bots_only()
     {
         var bob   = _accounts.Add("bob");

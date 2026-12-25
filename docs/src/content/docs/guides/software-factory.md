@@ -138,7 +138,7 @@ teams: [.fuseraft/config/swe.yaml]
 workspace: worktree
 escalate: owner
 approvals:
-  allow: [write_file, patch_file, git_add, git_commit, "shell: npm test", "shell: npm run build",
+  allow: [write_file, patch_file, create_directory, git_add, git_commit, "shell: npm test", "shell: npm run build",
           "shell: git push origin bots/builder-", "shell: gh pr create"]
   ask: ["shell: gh pr merge"]
   approvers:
@@ -172,6 +172,8 @@ Each wake is for one work item:
 `bots/builder-<item>`, which is why the push rule names `bots/builder-`. An item it has had for `maxItemMinutes` with no
 change is nudged, and as long again later goes to the exception queue for `escalate: owner`.
 
+![The builder bot's card while it builds two work items at once: its badge says building 2 items, the Building row lists both items, and the team run its lane started is shown with its turns, tokens and session](../../../assets/factory/builder-lanes.png)
+
 ### `ci-medic`
 
 ```markdown
@@ -184,7 +186,7 @@ triggers:
     branch: main
 workspace: worktree
 approvals:
-  allow: [write_file, patch_file, git_add, git_commit, "shell: npm test", "shell: gh run view",
+  allow: [write_file, patch_file, create_directory, git_add, git_commit, "shell: npm test", "shell: gh run view",
           "shell: git push origin bots/ci-medic", "shell: gh pr create"]
   deny: ["path: .github/workflows/**"]
 ---
@@ -236,6 +238,8 @@ The **Work** page is the factory's console. At the top: what's in flight and que
 approvals waiting, items done in the last 30 days, tokens per done item, median time to done, and how many done items
 were sent back at least once. Below that:
 
+![The Work page: five figures across the top, the exception queue with an item whose builder asked which kind of paging product wants, an item queued at the reviewer, and finished items with how long each took, its tokens, wakes and gate report](../../../assets/factory/work-console.png)
+
 - **Exception queue**: items only a person can unblock, each with what it waits on, who should answer, and how long
   it's waited. Write your answer, choose to send it back to its station or on to another, and **Answer**. The bot reads
   the answer in the item's history at its next wake.
@@ -244,6 +248,8 @@ were sent back at least once. Below that:
   failed or cancelled item again.
 
 Click an item for its full history: every move, who made it, and why.
+
+![An item's history: the intake bot queued it at builder from the ticket, builder took it, then put it in the exception queue asking product to choose between offset pages and cursors and to set the page size](../../../assets/factory/work-item.png)
 
 **Waiting on you** on the Bots page lists every request the bots left: a command their rules didn't allow, a merge waiting on an owner,
 a question. **Approve once**, **Always** (which adds the rule to the bot file as a change to commit), **Deny…** with a
@@ -260,6 +266,20 @@ same approvals and budget, instead of starting over.
 ## 6. Watch the record
 
 - **Gate reports** on each branch say what the team proved for that item, in the request itself, whatever forge holds it.
+  This one, shortened, is from a builder branch: the developer's handoff needed a file written, and the team could only
+  end once `npm test` had passed. A handoff whose gates blocked first shows `"passed": false` before the attempt that
+  passed.
+
+  ```json
+  {
+    "item": "wccfaad", "bot": "builder", "team": "build", "outcome": "complete",
+    "turns": 2, "tokens": 81440, "finishedBy": "Tester", "finalGates": ["commandSucceeded npm test"],
+    "routes": [
+      { "from": "Developer", "to": "Tester", "gates": ["anyFileWritten"], "passed": true, "attempt": 0 },
+      { "from": "Tester", "to": "end", "gates": ["commandSucceeded npm test"], "passed": true, "attempt": 0 }
+    ]
+  }
+  ```
 - **Log & notes** on a bot shows its notes, its wakes with their team runs, and its audit log: every call its rules
   allowed, asked about or refused, and who answered each request. A log edited or cut short since this server last
   read it shows as a red warning.

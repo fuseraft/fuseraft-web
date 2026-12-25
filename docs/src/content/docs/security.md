@@ -149,8 +149,37 @@ retries and no gaps, and `verify.py` checks a log without fuseraft.
 - fuseraft-web reaches fuseraft only by running its CLI and speaking a versioned protocol, so the two
   are updated separately. The [container image](/fuseraft-web/deploy/container/) pins the CLI
   version it ships.
-- The container image isn't signed yet, and has no published SBOM. If you need either, build the
-  image yourself from the tagged source.
+- From v0.23.1, each release lists every archive's SHA-256 in `SHA256SUMS`, signed with
+  [Sigstore](https://www.sigstore.dev/) by the release build itself (keyless: the signature names
+  the repository and workflow that made it, and is logged publicly), and ships a CycloneDX SBOM
+  (`fuseraft-web-<version>.cdx.json`) of every package the server is built from.
+- The container image is signed the same way, by digest, and carries its SBOM and build provenance
+  as OCI attestations. The image checks the SHA-256 of the fuseraft CLI it bundles.
+- The fuseraft CLI's installers and `fuseraft update` check every download against its release's
+  `SHA256SUMS`, and refuse one that doesn't match.
+
+### Verifying a release
+
+With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), check that the
+checksums came from this repository's release build, then that your download matches them:
+
+```bash
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/fuseraft/fuseraft-web/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+And the image:
+
+```bash
+cosign verify ghcr.io/fuseraft/fuseraft-web:0.23.1 \
+  --certificate-identity-regexp '^https://github.com/fuseraft/fuseraft-web/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+docker buildx imagetools inspect ghcr.io/fuseraft/fuseraft-web:0.23.1 --format '{{ json .SBOM }}'
+```
+
+The SBOM goes to any scanner that reads CycloneDX, such as Grype, Trivy or Dependency-Track.
 
 ## Reporting a vulnerability
 

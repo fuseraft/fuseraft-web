@@ -9,6 +9,7 @@ public static class InfoCommand
         Usage:
           fuseraft-web [--urls <url>] [--<section>:<key>=<value> ...]   run the server
           fuseraft-web users <command>                                    manage accounts (fuseraft-web users for the list)
+          fuseraft-web healthcheck [url]                                  exit 0 if the server here is ready (/readyz)
           fuseraft-web --version                                          print the version
           fuseraft-web --help                                             print this help
 

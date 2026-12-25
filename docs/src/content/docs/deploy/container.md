@@ -38,6 +38,10 @@ For people who don't trust each other, run one container each, or run fuseraft-w
 - The `fuseraft` CLI that was latest when the image was built. Its version is in the image's
   `ai.fuseraft.cli.version` label.
 - `git`, and `tini` as process 1, so processes agents leave behind are reaped.
+- A `HEALTHCHECK` that runs `fuseraft-web healthcheck` against [`/readyz`](/fuseraft-web/deploy/monitoring/).
+
+From v0.23.1 each image is signed with Sigstore and carries its SBOM and build provenance; see
+[Verifying a release](/fuseraft-web/security/#verifying-a-release).
 
 It has no compilers, runtimes or test tools. Agents can read and edit code, but can't build or
 test it until you add what your projects need:

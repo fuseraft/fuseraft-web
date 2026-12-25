@@ -83,6 +83,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write   # keyless Sigstore signing of the pushed image
     env:
       PUSH: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
@@ -118,8 +119,10 @@ jobs:
           labels: |
             ai.fuseraft.cli.version=${{ steps.cli.outputs.version }}
 
-      # Pull requests and main build for amd64 only, to catch a broken Dockerfile; tags push both.
+      # Pull requests and main build for amd64 only, to catch a broken Dockerfile; tags push both, with an SBOM and
+      # build provenance attached to the image as OCI attestations.
       - uses: docker/build-push-action@v7
+        id: build
         with:
           context: .
           platforms: ${{ env.PUSH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
@@ -129,6 +132,19 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          sbom: ${{ env.PUSH == 'true' }}
+          provenance: ${{ env.PUSH == 'true' && 'mode=max' || 'false' }}
+
+      - uses: sigstore/cosign-installer@v3
+        if: env.PUSH == 'true'
+
+      # Signs the image by digest, so every tag of it verifies. Verify with:
+      #   cosign verify ghcr.io/fuseraft/fuseraft-web:<version> \
+      #     --certificate-identity-regexp '^https://github.com/fuseraft/fuseraft-web/' \
+      #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - name: Sign the image
+        if: env.PUSH == 'true'
+        run: cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY}@${{ steps.build.outputs.digest }}"
 
   # The one check main's ruleset requires, so jobs can change without changing the ruleset.
   # It runs even when a job it needs fails: a skipped check would count as passed.
@@ -152,11 +168,40 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write   # keyless Sigstore signing of SHA256SUMS
     steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
+
+      # A CycloneDX SBOM of every NuGet package the server is built from, for vulnerability scanners.
+      - name: SBOM
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          dotnet tool install --global CycloneDX
+          dotnet-CycloneDX FuseraftWeb.csproj --output dist --filename "fuseraft-web-${VERSION}.cdx.json" \
+            --output-format Json --set-name fuseraft-web --set-version "$VERSION"
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum fuseraft-web-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: sigstore/cosign-installer@v3
+
+      # Verify with: cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+      #   --certificate-identity-regexp '^https://github.com/fuseraft/fuseraft-web/' \
+      #   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+      - name: Sign checksums
+        run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
 
       - name: Create release
         env:
