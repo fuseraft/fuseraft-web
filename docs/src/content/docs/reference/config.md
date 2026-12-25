@@ -19,6 +19,7 @@ secrets in the environment rather than the file.
 | `Fuseraft:CrewTickMinutes` | `120` | The longest one crew's triggers may run before they're stopped |
 | `Fuseraft:UnsandboxedCrews` | `false` | Run shared crews' bots with the sandbox off. They get none of the server's environment but can read what its account can. See [Where a crew runs](/fuseraft-web/guides/crews/#where-a-crew-runs) |
 | `Fuseraft:KeyCertificate` | | A `.pfx` with an RSA key that encrypts the data-protection keys. See [What to back up](/fuseraft-web/deploy/backups/) |
+| `Fuseraft:Telemetry:OtlpEndpoint` | | Send [metrics](/fuseraft-web/deploy/monitoring/#metrics) over OTLP to this collector. The standard `OTEL_EXPORTER_OTLP_ENDPOINT` does the same. Added in v0.23.1 |
 | `Fuseraft:PublicUrl` | | The address people reach the server at, such as `https://fuseraft.example.com`, for links in emails and webhooks |
 | `Fuseraft:Audit:RecordAddresses` | `true` | Record the address each sign-in and change came from in the [audit log](/fuseraft-web/guides/audit/). They help an investigation, but they're personal data |
 | `Fuseraft:Audit:RotateMb` | `50` | Start a new file of the audit log once `audit.jsonl` is this many megabytes; `0` keeps one file. See [Log files](/fuseraft-web/guides/audit/#log-files) |
@@ -120,3 +121,4 @@ For [webhooks](/fuseraft-web/guides/notifications/#webhooks).
 | `FUSERAFT_WEB_SMTP_PASSWORD` | The password for `Fuseraft:Email:UserName` |
 | `FUSERAFT_WEB_PASSWORD` | The password for `fuseraft-web users add` and `passwd`, instead of a prompt |
 | `FUSERAFT_HOME` | The first account's fuseraft home, instead of `~/.fuseraft` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Send [metrics](/fuseraft-web/deploy/monitoring/#metrics) over OTLP; `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_SERVICE_NAME` work too |

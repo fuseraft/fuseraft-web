@@ -85,6 +85,9 @@ public sealed class SessionHostService : IDisposable
     };
 
     /// <summary>The sessions <paramref name="user"/> may see: their own, or everyone's for an admin.</summary>
+    /// <summary>Sessions starting or running, for every person: a count for the server's metrics.</summary>
+    public int RunningCount => _sessions.Values.Count(s => s.Status is SessionStatus.Starting or SessionStatus.Running);
+
     public IEnumerable<ManagedSession> GetSessions(WebUser user) =>
         _sessions.Values.Where(s => user.CanAccess(s.OwnerId)).OrderByDescending(s => s.StartedAt);
 

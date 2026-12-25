@@ -75,7 +75,8 @@ A bot with teams runs them with `bot_run_team`, under its own approvals and toke
 [Running a team](/fuseraft-cli/bots/#running-a-team)). While a wake runs a team, the bot's card lists the team run as it
 goes: turns so far, which agent just finished a turn, tokens and the session. A finished wake, and each wake under
 **Log & notes**, shows every team run it started: how it ended, turns, tokens, time, session, what was denied, the
-team's last message and its events file.
+team's last message and its events file. A bot that builds several work items at once (`budget.maxParallel`) says
+**building N items** on its card, and lists the items it holds under **Building**.
 
 A team run that stopped before it completed (timed out, over budget, interrupted or failed) keeps its checkpoint.
 **Resume…** on it opens the bot's Wake panel with a message asking the bot to continue that run from its checkpoint

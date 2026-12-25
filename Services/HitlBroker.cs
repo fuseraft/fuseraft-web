@@ -66,15 +66,24 @@ public sealed class HitlBroker(ServerAudit? audit = null)
     }
 
     /// <summary>Denies everything a session is still waiting on — it was cancelled or its process is gone.</summary>
-    public void CancelSession(string sessionId)
+    public void CancelSession(string sessionId) => Drop(sessionId, record: true);
+
+    /// <summary>
+    /// Takes down a session's cards without deciding them: the connection to the process that asked is gone, but
+    /// the process still waits and asks again when it's back. Nothing was denied, so nothing is audited.
+    /// </summary>
+    public void WithdrawSession(string sessionId) => Drop(sessionId, record: false);
+
+    private void Drop(string sessionId, bool record)
     {
         var any = false;
         foreach (var (key, req) in _pending)
         {
             if (req.SessionId != sessionId || !_pending.TryRemove(key, out _)) continue;
             req.Tcs.TrySetResult(false);
-            audit?.Record(AuditEvents.Approval, AuditEvents.Cancelled, AuditActor.System, sessionId,
-                $"{Describe(req)}: the session ended first", outcome: "denied", scope: Scope(req));
+            if (record)
+                audit?.Record(AuditEvents.Approval, AuditEvents.Cancelled, AuditActor.System, sessionId,
+                    $"{Describe(req)}: the session ended first", outcome: "denied", scope: Scope(req));
             any = true;
         }
         if (any) PendingChanged?.Invoke();

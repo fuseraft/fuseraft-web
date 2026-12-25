@@ -165,7 +165,7 @@
             </div>
             <p>
                 <span class="status-badge @WorkStats.StateBadge(item.State)">@WorkStats.StateLabel(item.State)</span>
-                <span class="muted small">at @item.Station · @(item.Tokens > 0 ? WorkStats.Tokens(item.Tokens) : "0") tokens over @item.Wakes wake(s) · @item.Returns return(s)@(item.Source is { } src ? $" · from {src}" : "")@(item.Branch is { } br ? $" · {br}" : "")</span>
+                <span class="muted small">at @item.Station · @(item.Tokens > 0 ? WorkStats.Tokens(item.Tokens) : "0") tokens over @item.Wakes wake(s) · @item.Returns return(s)@if (item.Source is { } src) { <span title="@src"> · from @WorkStats.SourceLabel(src)</span> }@(item.Branch is { } br ? $" · {br}" : "")</span>
             </p>
             @if (item.Detail is { } d) { <pre class="work-detail">@d</pre> }
             @if (item.Reports.Count > 0)

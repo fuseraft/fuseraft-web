@@ -316,13 +316,16 @@ public sealed class ServerAudit(string path, bool recordAddresses = true, ILogge
     /// </summary>
     /// <param name="withAddress">Overrides the setting for this line.</param>
     public ServerAuditEntry? Record(string category, string evt, AuditActor by, string? target = null, string? detail = null,
-        string outcome = "ok", string? scope = null, bool? withAddress = null) =>
-        Write(new ServerAuditEntry
+        string outcome = "ok", string? scope = null, bool? withAddress = null)
+    {
+        WebMetrics.Audited(category, evt, outcome);
+        return Write(new ServerAuditEntry
         {
             Category = category, Event = evt, Outcome = outcome,
             ActorId = by.UserId, Actor = by.Name, Via = by.Via, Address = (withAddress ?? RecordAddresses) ? by.Address : null,
             Target = target, Detail = Clip(detail), Scope = scope,
         });
+    }
 
     /// <param name="keep">Try again later if it can't be written now.</param>
     private ServerAuditEntry? Write(ServerAuditEntry entry, bool keep = true)

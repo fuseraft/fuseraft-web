@@ -257,6 +257,8 @@ public sealed class BotServiceTests
         Assert.Equal(0.5, s.ReworkRate);
         Assert.Equal(TimeSpan.FromHours(3), s.MedianToDone);
         Assert.Equal("1.2M", WorkStats.Tokens(1_234_567));
+        Assert.Equal("intake", WorkStats.SourceLabel("intake:event:poll:::./scripts/ready-tickets.sh:queue=builder:ACME-105"));
+        Assert.Equal("ops", WorkStats.SourceLabel("ops"));
         Assert.Equal("3h 5m", WorkStats.Span(TimeSpan.FromMinutes(185)));
     }
 }

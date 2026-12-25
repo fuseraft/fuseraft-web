@@ -28,6 +28,13 @@ public sealed record WorkStats(int InFlight, int Queued, int Waiting, int Done, 
         : $"{(int)t.TotalDays}d {t.Hours}h";
 
     /// <summary>A token count, short: 820, 14k, 1.2M.</summary>
+    /// <summary>Who queued an item: a trigger's source key (<c>bot:trigger:id</c>) reads as its bot.</summary>
+    public static string SourceLabel(string source)
+    {
+        var colon = source.IndexOf(':');
+        return colon > 0 ? source[..colon] : source;
+    }
+
     public static string Tokens(long n) =>
         n < 1_000 ? n.ToString(System.Globalization.CultureInfo.InvariantCulture)
         : n < 1_000_000 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{n / 1000.0:0.#}k")

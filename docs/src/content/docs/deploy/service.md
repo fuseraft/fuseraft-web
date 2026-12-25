@@ -57,4 +57,17 @@ Without a desktop session, `secret-tool` has no keyring to use, so API keys fall
 
 ## Upgrading
 
-Stop the service, unpack the new archive over `/opt/fuseraft-web` (keep your `appsettings.json` edits, or use environment variables instead), and start it. Keep the `fuseraft` CLI on a release that speaks the same wire protocol version; a mismatch is reported in the UI and the log. Sessions and chats already running keep their relays from the old binary until they end, and the new server takes them over.
+1. Download the new archive and its release's `SHA256SUMS`, and check it (see [Verifying a release](/fuseraft-web/security/#verifying-a-release)): `sha256sum --check --ignore-missing SHA256SUMS`.
+2. Stop the service, and back up the service account's home (the data directory `~/.fuseraft-web` and the first account's `~/.fuseraft`) while nothing writes to it, along with the install folder you're about to replace:
+
+   ```bash
+   sudo systemctl stop fuseraft-web
+   sudo tar czf "/root/fuseraft-web-$(date +%F).tar.gz" -C / var/lib/fuseraft-web opt/fuseraft-web
+   ```
+
+   The archive holds the accounts, the sign-in keys and everyone's API keys: keep it as private as the directory (see [What to back up](/fuseraft-web/deploy/backups/)).
+3. Unpack the new archive over `/opt/fuseraft-web` (keep your `appsettings.json` edits, or use environment variables instead), start the service, and check it's ready: `fuseraft-web healthcheck` exits 0 (see [Health checks](/fuseraft-web/deploy/monitoring/)), and `journalctl -u fuseraft-web -n 50` shows no startup errors.
+
+To go back, stop the service, restore the backup (`sudo tar xzpf /root/fuseraft-web-<date>.tar.gz -C /`) and start it: that puts back both the old binary and the data as it was before the upgrade, which matters if the new release changed files the old one can't read.
+
+If you moved the data directory (`Fuseraft:DataDirectory`) or the install folder, adjust the paths in step 2. Keep the `fuseraft` CLI on a release that speaks the same wire protocol version; a mismatch is reported in the UI and the log. Sessions and chats already running keep their relays from the old binary until they end, and the new server takes them over.

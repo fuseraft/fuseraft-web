@@ -41,7 +41,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Deploying',
-					items: ['deploy/service', 'deploy/public-server', 'deploy/container', 'deploy/reverse-proxy', 'deploy/restarts', 'deploy/backups'],
+					items: ['deploy/service', 'deploy/public-server', 'deploy/container', 'deploy/reverse-proxy', 'deploy/restarts', 'deploy/backups', 'deploy/monitoring'],
 				},
 				{
 					label: 'Reference',

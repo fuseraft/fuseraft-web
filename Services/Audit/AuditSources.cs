@@ -175,7 +175,7 @@ public sealed class AuditSources(ServerAudit audit, UserStore users, CrewStore c
             foreach (var (slug, bot, path) in projects)
                 if (seen.Add(Path.GetFullPath(path)))
                     sources.Add(new BotFileAuditSource($"bot:user:{user.UserName}:{slug}/{bot}",
-                        $"{bot} · {user.UserName} · {names.GetValueOrDefault(slug) ?? Shorten(slug)}", bot, path,
+                        $"{bot} · {user.UserName} · {AuditFiles.ProjectName(user.Home, slug) ?? names.GetValueOrDefault(slug) ?? Shorten(slug)}", bot, path,
                         witness, k => AuditWitness.IsLocal(k, slug, bot)));
         }
         foreach (var crew in crews.All())

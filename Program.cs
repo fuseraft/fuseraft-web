@@ -25,6 +25,8 @@ if (args is ["invites", .. var inviteArgs])
     return InvitesCommand.Run(inviteArgs);
 if (args is ["relay", .. var relayArgs])
     return await RelayHost.RunAsync(relayArgs);
+if (args is ["healthcheck", .. var probeArgs])
+    return await Health.RunProbeAsync(probeArgs, Console.Out);
 // Without this, ASP.NET would take --version as a setting and start the server.
 if (InfoCommand.TryRun(args, Console.Out) is { } infoExit)
     return infoExit;
@@ -159,6 +161,9 @@ builder.Services.AddScoped(sp => sp.GetRequiredService<ModelProfileRegistry>().F
 builder.Services.AddScoped(sp => new ModelCatalogService(UserCli(sp), sp.GetRequiredService<ModelProfileService>()));
 builder.Services.AddScoped<WorkspaceService>();
 
+builder.Services.AddFuseraftHealth();
+builder.Services.AddFuseraftMetrics(builder.Configuration);
+
 var app = builder.Build();
 if (await app.Services.GetRequiredService<Sandbox>().CheckAsync() is { } sandboxProblem)
 {
@@ -171,6 +176,7 @@ if (web.Audit.Problem() is { } auditProblem)
     return 1;
 }
 app.Services.GetRequiredService<ServerAudit>().ApplyFileModes();
+WebMetrics.Observe(app.Services);
 if (string.IsNullOrWhiteSpace(web.KeyCertificate) && !OperatingSystem.IsWindows())
     app.Logger.LogInformation("The data-protection keys in {Keys} aren't encrypted, so anyone who can read them can forge sign-ins " +
         "and decrypt saved daemon tokens; the directory is readable only by this user. Set Fuseraft:KeyCertificate to encrypt them.",
@@ -186,6 +192,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
+app.MapFuseraftHealth();
 app.MapAccountEndpoints();
 app.MapAuditEndpoints();
 app.MapRazorComponents<App>()

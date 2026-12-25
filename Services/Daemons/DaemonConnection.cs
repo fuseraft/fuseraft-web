@@ -429,8 +429,8 @@ public sealed class DaemonConnection(
             _cts?.Dispose();
             _cts  = null;
             // Nobody can answer the daemon on this connection any more, so drop the approval cards before anyone
-            // sees it disconnected. After a reconnect the daemon asks again.
-            foreach (var session in interrupted) broker.CancelSession(session);
+            // sees it disconnected. The daemon is still waiting and asks again after a reconnect: nothing was decided.
+            foreach (var session in interrupted) broker.WithdrawSession(session);
             State = reconnecting ? DaemonState.Reconnecting : DaemonState.Disconnected;
             Error = error;
         }

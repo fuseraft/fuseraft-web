@@ -79,6 +79,21 @@ public static class AuditFiles
     public static string BotLog(string home, string projectRoot, string bot) =>
         Path.Combine(home, "bots", ProjectSlug(projectRoot), bot, "audit.jsonl");
 
+    /// <summary>
+    /// The name of the project a bot folder is for, from the <c>project.json</c> the CLI (v1.55.1 and later) writes
+    /// beside its bots; null for a folder an older CLI made.
+    /// </summary>
+    public static string? ProjectName(string home, string slug)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(home, "bots", slug, "project.json")));
+            return doc.RootElement.TryGetProperty("path", out var p) && p.GetString() is { Length: > 0 } path
+                && Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) is { Length: > 0 } name ? name : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
+    }
+
     /// <summary>Every bot audit log under a fuseraft home: (project folder name, bot, path).</summary>
     public static IEnumerable<(string Slug, string Bot, string Path)> BotLogs(string home)
     {

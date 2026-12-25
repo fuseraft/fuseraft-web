@@ -79,6 +79,18 @@ public sealed class HitlBrokerTests : IDisposable
     }
 
     [Fact]
+    public void A_withdrawn_card_leaves_the_audit_alone_because_nothing_was_decided()
+    {
+        var request = Ask();
+
+        _broker.WithdrawSession("s1");
+
+        Assert.False(_broker.IsPending(request.Id));
+        Assert.True(request.Tcs.Task.IsCompleted);
+        Assert.Empty(_audit.Read());
+    }
+
+    [Fact]
     public void An_answer_to_a_request_already_answered_records_nothing()
     {
         var request = Ask();
