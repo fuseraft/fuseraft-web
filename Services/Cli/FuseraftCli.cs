@@ -40,7 +40,7 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
 
     internal static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    private string Binary => options.Value.Binary;
+    private string Binary => Health.Find(options.Value.Binary) ?? options.Value.Binary;
 
     /// <summary>The <c>FUSERAFT_HOME</c> every command runs against; null means fuseraft's own default.</summary>
     public string? Home { get; private init; }

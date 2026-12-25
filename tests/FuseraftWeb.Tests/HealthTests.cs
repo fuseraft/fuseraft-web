@@ -54,4 +54,27 @@ public sealed class HealthTests : IDisposable
         Assert.Equal(1, await Health.RunProbeAsync(["http://127.0.0.1:1/readyz"], output));
         Assert.Contains("127.0.0.1:1/readyz", output.ToString());
     }
+    [Fact]
+    public void A_bare_name_missing_from_PATH_is_found_in_the_installers_home_folder()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var bin = Directory.CreateDirectory(Path.Combine(_dir, ".local", "bin")).FullName;
+        var binary = Path.Combine(bin, "fuseraft-test-only");
+        File.WriteAllText(binary, "");
+
+        Assert.Equal(binary, Health.Find("fuseraft-test-only", path: "/nonexistent", home: _dir));
+        Assert.Null(Health.Find("fuseraft-test-only", path: "/nonexistent", home: Path.Combine(_dir, "other")));
+    }
+
+    [Fact]
+    public void PATH_wins_over_the_installers_folder()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var onPath = Directory.CreateDirectory(Path.Combine(_dir, "onpath")).FullName;
+        var bin = Directory.CreateDirectory(Path.Combine(_dir, ".local", "bin")).FullName;
+        File.WriteAllText(Path.Combine(onPath, "fuseraft-test-only"), "");
+        File.WriteAllText(Path.Combine(bin, "fuseraft-test-only"), "");
+
+        Assert.Equal(Path.Combine(onPath, "fuseraft-test-only"), Health.Find("fuseraft-test-only", path: onPath, home: _dir));
+    }
 }

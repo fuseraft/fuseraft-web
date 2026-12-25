@@ -12,7 +12,7 @@ secrets in the environment rather than the file.
 
 | Key | Default | |
 |---|---|---|
-| `Fuseraft:Binary` | `fuseraft` | The fuseraft CLI: a path, or a name on `PATH` |
+| `Fuseraft:Binary` | `fuseraft` | The fuseraft CLI: a path, or a name looked up on `PATH` and then in the installers' folders (`~/.local/bin` and `/usr/local/bin`, or `%LOCALAPPDATA%\fuseraft\bin` on Windows) |
 | `Fuseraft:DataDirectory` | `~/.fuseraft-web` | Accounts, cookie-signing keys, saved daemons, and new accounts' homes and workspaces (mode 700) |
 | `Fuseraft:RunSchedules` | `true` | Run every account's due [scheduled jobs](/fuseraft-web/guides/more/#schedule) once a minute |
 | `Fuseraft:RunCrews` | `true` | Run every [shared crew](/fuseraft-web/guides/crews/)'s bot triggers once a minute |
