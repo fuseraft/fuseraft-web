@@ -137,6 +137,20 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
             throw new FuseraftCliException(FirstNonEmpty(stderr, stdout) ?? $"fuseraft {args.FirstOrDefault()} exited with code {exit}.");
     }
 
+    /// <summary>The API key fuseraft keeps for its configured endpoint (<c>keychain --get</c>), or null when it has none.</summary>
+    public virtual async Task<string?> StoredKeyAsync()
+    {
+        try
+        {
+            var (exit, stdout, _) = await ExecAsync(["keychain", "--get"]);
+            return exit == 0 && stdout.Trim() is { Length: > 0 } key ? key : null;
+        }
+        catch (FuseraftCliException) { return null; }
+    }
+
+    /// <summary>Whether commands get the server's own environment: neither sandboxed nor isolated.</summary>
+    public bool SharesServerEnvironment => SandboxedUser is null && !Isolated;
+
     /// <summary>
     /// One REPL chat as Markdown from <c>fuseraft sessions --export</c>: the transcript <c>/save</c> writes, with each tool
     /// call's arguments and the start of its result. Null from a fuseraft too old to export, which ignores the option and

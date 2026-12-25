@@ -37,6 +37,13 @@ machine before, your sessions, chats and memory are already there.
 Open **Model Profiles** and add one: a model ID, an endpoint if your provider needs one, and an API
 key. The key goes in the OS keychain, and reaches only the fuseraft processes you start.
 
+If the `fuseraft` CLI on this machine already has a model set up, **Use fuseraft's model** fills the
+form in from its settings (`provider.*`) for you to save. Its key comes along when the server can
+see it: in the keychain fuseraft uses (`fuseraft keychain --get`), or in the variable its settings
+name (`provider.apiKeyEnvVar`), if that's set in the server's own environment. Otherwise paste the
+key. Usually only the first account has the button, since it shares the CLI's `~/.fuseraft`; later
+accounts start with a fuseraft home of their own. *Added in v0.23.4.*
+
 ## 4. Chat
 
 Open **Chat**, pick your profile and a workspace directory, and send a message. Replies stream in.

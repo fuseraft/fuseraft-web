@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject ModelProfileService ProfileService
 @inject ModelCatalogService Catalog
+@inject CliModelImport Import
 
 <PageTitle>Model Profiles — Fuseraft</PageTitle>
 
@@ -10,11 +11,20 @@
     <p class="muted">Store model IDs, API endpoints, and API keys once. Reference them in any orchestration.</p>
 </div>
 
+@if (_importError is not null)
+{
+    <div class="error-banner">@_importError</div>
+}
+
 @if (_profiles.Count == 0 && !_showForm)
 {
     <div class="empty-state">
         <p>No profiles yet.</p>
         <button class="btn btn-primary" @onclick="StartAdd">Add Profile</button>
+        @if (ShowImport)
+        {
+            <button class="btn" @onclick="StartImportAsync">Use fuseraft's model (@_cliModel!.ModelId)</button>
+        }
     </div>
 }
 else
@@ -62,6 +72,10 @@ else
     @if (!_showForm)
     {
         <button class="btn btn-primary" style="margin-top:16px" @onclick="StartAdd">+ Add Profile</button>
+        @if (ShowImport)
+        {
+            <button class="btn" style="margin-top:16px" @onclick="StartImportAsync">Use fuseraft's model (@_cliModel!.ModelId)</button>
+        }
     }
 }
 
@@ -87,6 +101,10 @@ else
                     <option value="mistral">mistral</option>
                     <option value="ollama">ollama</option>
                     <option value="other">other</option>
+                    @if (!KnownProviders.Contains(_formProvider))
+                    {
+                        <option value="@_formProvider">@_formProvider</option>
+                    }
                 </select>
             </div>
             <div class="form-group">
@@ -111,6 +129,7 @@ else
             <label class="form-label">
                 API Key
                 @if (_editId is not null) { <span class="form-label-muted">(leave blank to keep current)</span> }
+                else if (ImportedKey is not null) { <span class="form-optional">(optional: fuseraft's key is used)</span> }
                 else if (KeyOptional) { <span class="form-optional">(optional for a local server)</span> }
                 else { <span class="form-required">*</span> }
             </label>
@@ -124,6 +143,14 @@ else
             @if (_editId is not null && _editHasKey)
             {
                 <p class="form-hint">A key is stored for this profile. Enter a new one to replace it.</p>
+            }
+            else if (ImportedKey is not null)
+            {
+                <p class="form-hint">fuseraft's key for this model is saved with the profile. Enter another to use it instead.</p>
+            }
+            else if (_importing && !KeyOptional)
+            {
+                <p class="form-hint">This server can't see fuseraft's key for this model: it's neither in the keychain fuseraft uses here nor in the server's environment. Paste it here.</p>
             }
         </div>
 
@@ -169,7 +196,16 @@ else
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "import")] private string? ImportFrom { get; set; }
+
+    private static readonly HashSet<string> KnownProviders = ["", "anthropic", "openai", "xai", "google", "mistral", "ollama", "other"];
+
     private IReadOnlyList<ModelProfile> _profiles = [];
+    private CliModel? _cliModel;
+    private bool      _importing;
+    private string?   _importedKey;
+    private string?   _importError;
+    private bool ShowImport => _cliModel is not null && !_showForm && !_profiles.Any(_cliModel.SameAs);
     private bool    _showForm    = false;
     private bool    _saving      = false;
     private bool    _showKey     = false;
@@ -228,7 +264,28 @@ else
     protected override async Task OnInitializedAsync()
     {
         _profiles = await ProfileService.ListAsync();
-        if (RendererInfo.IsInteractive) ProfileService.ProfilesChanged += OnProfilesChanged;
+        if (!RendererInfo.IsInteractive) return;
+        ProfileService.ProfilesChanged += OnProfilesChanged;
+        _cliModel = await Import.ReadAsync();
+        if (ImportFrom == "cli")
+        {
+            if (_cliModel is null) _importError = "fuseraft has no model set up for this account (provider.modelId in its settings).";
+            else if (_profiles.FirstOrDefault(_cliModel.SameAs) is { } existing) _importError = $"The profile '{existing.Name}' already uses fuseraft's model.";
+            else await StartImportAsync();
+        }
+    }
+
+    private async Task StartImportAsync()
+    {
+        if (_cliModel is not { } model) return;
+        StartAdd();
+        _importing    = true;
+        _formName     = model.ModelId;
+        _formProvider = model.Provider;
+        _formModelId  = model.ModelId;
+        _formEndpoint = model.Endpoint;
+        _importedKey  = await Import.KeyAsync(model);
+        StateHasChanged();
     }
 
     private void OnProfilesChanged() =>
@@ -242,6 +299,9 @@ else
 
     private void StartAdd()
     {
+        _importing   = false;
+        _importedKey = null;
+        _importError = null;
         _editId      = null;
         _editHasKey  = false;
         _formName            = string.Empty;
@@ -259,6 +319,8 @@ else
 
     private async Task StartEdit(ModelProfile p)
     {
+        _importing           = false;
+        _importedKey         = null;
         _editId              = p.Id;
         _editHasKey          = await ProfileService.HasKeyAsync(p.Id);
         _formName            = p.Name;
@@ -276,8 +338,10 @@ else
 
     private void CancelForm()
     {
-        _showForm = false;
-        _editId   = null;
+        _showForm    = false;
+        _editId      = null;
+        _importing   = false;
+        _importedKey = null;
         StateHasChanged();
     }
 
@@ -287,7 +351,7 @@ else
 
         if (string.IsNullOrWhiteSpace(_formName))     { _formError = "Display name is required."; return; }
         if (string.IsNullOrWhiteSpace(_formModelId))  { _formError = "Model ID is required."; return; }
-        if (_editId is null && string.IsNullOrWhiteSpace(_formApiKey) && !KeyOptional)
+        if (_editId is null && string.IsNullOrWhiteSpace(_formApiKey) && ImportedKey is null && !KeyOptional)
         {
             _formError = "API key is required, unless the endpoint is on this machine or your local network.";
             return;
@@ -308,10 +372,12 @@ else
                 ReasoningEffort = string.IsNullOrEmpty(_formReasoningEffort) ? null : _formReasoningEffort,
             };
 
-            var apiKey = string.IsNullOrWhiteSpace(_formApiKey) ? null : _formApiKey.Trim();
+            var apiKey = string.IsNullOrWhiteSpace(_formApiKey) ? ImportedKey : _formApiKey.Trim();
             await ProfileService.SaveAsync(profile, apiKey, Current.Actor);
-            _showForm = false;
-            _editId   = null;
+            _showForm    = false;
+            _editId      = null;
+            _importing   = false;
+            _importedKey = null;
         }
         catch (Exception ex)
         {
@@ -334,6 +400,12 @@ else
         _deleteId = null;
         StateHasChanged();
     }
+
+    // fuseraft's key goes with the connection it was read for: once the endpoint changes, it's the user's to give.
+    private string? ImportedKey =>
+        _importing && _editId is null && _cliModel is { } m
+        && string.Equals(_formEndpoint.Trim().TrimEnd('/'), m.Endpoint.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+            ? _importedKey : null;
 
     private void ToggleKeyVisibility() { _showKey = !_showKey; StateHasChanged(); }
 }
