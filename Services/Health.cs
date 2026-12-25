@@ -62,17 +62,33 @@ public static class Health
         }
     }
 
-    /// <summary>The path of <paramref name="binary"/>, looked up on PATH (with PATHEXT on Windows) unless it's a path.</summary>
-    internal static string? Find(string binary)
+    /// <summary>
+    /// The path of <paramref name="binary"/>, looked up on PATH (with PATHEXT on Windows) unless it's a path, then in
+    /// the folders fuseraft's installers use, which a service's PATH usually lacks.
+    /// </summary>
+    internal static string? Find(string binary, string? path = null, string? home = null)
     {
         if (binary.Contains('/') || binary.Contains('\\')) return File.Exists(binary) ? Path.GetFullPath(binary) : null;
         string[] exts = OperatingSystem.IsWindows()
             ? ["", .. (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries)]
             : [""];
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        var dirs = (path ?? Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Concat(InstallerFolders(home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        foreach (var dir in dirs)
             foreach (var ext in exts)
                 if (Path.Combine(dir, binary + ext) is var candidate && File.Exists(candidate)) return candidate;
         return null;
+    }
+
+    private static IEnumerable<string> InstallerFolders(string home)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "fuseraft", "bin");
+            yield break;
+        }
+        if (!string.IsNullOrEmpty(home)) yield return Path.Combine(home, ".local", "bin");
+        yield return "/usr/local/bin";
     }
 
     /// <summary>
