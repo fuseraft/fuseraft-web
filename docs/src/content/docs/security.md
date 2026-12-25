@@ -181,6 +181,16 @@ docker buildx imagetools inspect ghcr.io/fuseraft/fuseraft-web:0.23.1 --format '
 
 The SBOM goes to any scanner that reads CycloneDX, such as Grype, Trivy or Dependency-Track.
 
+## Supported versions
+
+Security fixes go into the latest release, as patch releases, and aren't backported. A critical
+problem gets a fix within 14 days of being confirmed, a high one within 30 days. A fix to the bundled
+`fuseraft` CLI or .NET runtime is followed by a web patch release on the same timeline. Running a
+minor tag such as `0.23` gets you patch releases when you recreate the container. Every release can
+be upgraded to from earlier ones, and one that ever needs a manual step says so at the top of its
+release notes. [SECURITY.md](https://github.com/fuseraft/fuseraft-web/blob/main/SECURITY.md#supported-versions)
+has the full policy and the supported platforms.
+
 ## Reporting a vulnerability
 
 Report security problems privately on GitHub:

@@ -19,14 +19,33 @@ A problem in the `fuseraft` CLI itself, rather than in fuseraft-web, belongs in
 
 ## Supported versions
 
+fuseraft-web ships often, and any release can be upgraded to the latest one, so only the latest release gets fixes:
+
 | Version | Security fixes |
 |---------|---------------|
 | Latest release | ✅ Yes |
-| Older releases | ❌ No: please upgrade |
+| Older releases | ❌ No: upgrade to the latest |
+| The last 0.x release, once 1.0 ships | ✅ For 6 months after 1.0 |
 
-Security fixes ship as a new patch release, and aren't backported to older minor versions. The container image bundles a `fuseraft` CLI version, so a CLI security fix is followed by a web patch release that bundles it. See
-[Upgrading](https://fuseraft.ai/fuseraft-web/deploy/container/#upgrading) for the container image, and
-[Verifying a release](https://fuseraft.ai/fuseraft-web/security/#verifying-a-release) to check a download or image before you run it.
+- **Fixes ship as patch releases** (for example 0.23.1 → 0.23.2) and aren't backported. Run a minor tag such as `0.23` to get them by recreating the container, without taking a new minor version. See [Upgrading](https://fuseraft.ai/fuseraft-web/deploy/container/#upgrading).
+- **Upgrading is safe.** A release reads the data directory (accounts, settings, audit logs) that earlier releases wrote. A release that ever needs a manual step says so at the top of its release notes. Back up before upgrading anyway, as the deploy docs describe.
+- **Bundled code counts.** The image bundles the `fuseraft` CLI and the .NET runtime. A security fix in either is followed by a web patch release that bundles it, within the same target. So is a known vulnerability in a dependency that's exploitable through fuseraft-web.
+- **Platforms:** the container image (linux/amd64 and linux/arm64) and the Linux service install are the supported ways to run a production server; CI tests on Linux and builds the image for every change. The Windows and macOS builds are for local use. CI tests Windows but not macOS.
+
+Every release ships `SHA256SUMS`, its Sigstore signature and an SBOM, and the image is signed. [Verifying a release](https://fuseraft.ai/fuseraft-web/security/#verifying-a-release) shows how to check them.
+
+## Response timeline
+
+| Milestone | Target |
+|-----------|--------|
+| Acknowledgement | Within 5 business days |
+| Initial assessment | Within 10 business days |
+| Fix released: critical | Within 14 days of confirming it |
+| Fix released: high | Within 30 days |
+| Fix released: medium or low | Within 90 days |
+| Public disclosure | After a fix is released, coordinated with you |
+
+Severity follows [CVSS v3.1](https://www.first.org/cvss/v3-1/) ratings. If a fix will take longer than the target, we'll say so and give a mitigation or workaround if there is one.
 
 ## What's in scope
 
