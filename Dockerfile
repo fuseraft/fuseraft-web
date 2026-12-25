@@ -1,7 +1,7 @@
 # fuseraft-web container image. See docs/src/content/docs/deploy/container.md.
 #
 #   docker build -t fuseraft-web .
-#   docker build --build-arg FUSERAFT_CLI_VERSION=1.55.1 -t fuseraft-web .
+#   docker build --build-arg FUSERAFT_CLI_VERSION=1.55.2 -t fuseraft-web .
 #
 # The base is deliberately small: git and the fuseraft CLI, no language toolchains. Extend it
 # with what your agents build and test with (FROM ghcr.io/fuseraft/fuseraft-web, then apt-get).
@@ -26,7 +26,7 @@ RUN case "$TARGETARCH" in \
 # each archive's SHA-256 in SHA256SUMS, and a download that doesn't match fails the build.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS cli
 ARG TARGETARCH
-ARG FUSERAFT_CLI_VERSION=1.55.1
+ARG FUSERAFT_CLI_VERSION=1.55.2
 RUN case "$TARGETARCH" in amd64) rid=linux-x64 ;; arm64) rid=linux-arm64 ;; esac \
  && base="https://github.com/fuseraft/fuseraft-cli/releases/download/v${FUSERAFT_CLI_VERSION}" \
  && archive="fuseraft-${FUSERAFT_CLI_VERSION}-${rid}.tar.gz" \
@@ -37,7 +37,7 @@ RUN case "$TARGETARCH" in amd64) rid=linux-x64 ;; arm64) rid=linux-arm64 ;; esac
  && tar -xzf "/tmp/$archive" -C /usr/local/bin fuseraft
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0
-ARG FUSERAFT_CLI_VERSION=1.55.1
+ARG FUSERAFT_CLI_VERSION=1.55.2
 LABEL org.opencontainers.image.source="https://github.com/fuseraft/fuseraft-web" \
       org.opencontainers.image.description="fuseraft in the browser, shared by a team" \
       org.opencontainers.image.licenses="MIT" \
