@@ -8,12 +8,20 @@
                 <summary>
                     <span class="status-badge @OutcomeClass(t.Outcome)">@t.Outcome</span>
                     <strong>team @t.Team</strong>
-                    <span class="muted small">@t.Turns @(t.Turns == 1 ? "turn" : "turns") · @((t.InputTokens + t.OutputTokens).ToString("N0")) tokens@(Duration(t) is { } took ? $" · {took}" : "")@(t.SessionId is { } sid ? $" · session {sid}" : "")</span>
+                    <span class="muted small">@t.Turns @(t.Turns == 1 ? "turn" : "turns")@(t.Outcome == "running" && t.Agent is { } agent ? $" · {agent} just finished a turn" : "") · @((t.InputTokens + t.OutputTokens).ToString("N0")) tokens@(Duration(t) is { } took ? $" · {took}" : "")@(t.SessionId is { } sid ? $" · session {sid}" : "")</span>
+                    @if (t.ResumedFrom is not null) { <span class="status-badge badge-muted" title="Continued from its checkpoint">resumed</span> }
                 </summary>
                 <div class="small"><span class="muted">Task:</span> @t.Task</div>
                 @if (t.Error is { } err) { <div class="error-banner">@err</div> }
                 @foreach (var denied in t.Denied.Distinct()) { <div class="small">Denied: <Markdown Text="@denied" /></div> }
                 @if (t.Report is { Length: > 0 } report) { <div class="bot-team-report"><Markdown Text="@report" /></div> }
+                @if (OnResume.HasDelegate && t.Resumable && !Runs.Any(r => r.ResumedFrom == t.SessionId))
+                {
+                    <div class="bot-team-actions">
+                        <button class="btn btn-sm" title="Wake the bot and have it continue this team run from its checkpoint, under the same approvals and budget"
+                                @onclick="() => OnResume.InvokeAsync(t)">Resume…</button>
+                    </div>
+                }
                 @if (t.EventsPath is { } path) { <div class="small muted" title="Every event the team run sent, one JSON object a line">Events: <code>@path</code></div> }
             </details>
         }
@@ -22,6 +30,9 @@
 
 @code {
     [Parameter] public List<WireBotTeamRun> Runs { get; set; } = [];
+
+    /// <summary>Wakes the bot to continue an unfinished run; left unset where the person may not wake it.</summary>
+    [Parameter] public EventCallback<WireBotTeamRun> OnResume { get; set; }
 
     internal static string OutcomeClass(string outcome) => outcome switch
     {

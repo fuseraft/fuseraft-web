@@ -75,6 +75,10 @@ public static class AuditEvents
     public const string MemberRemoved     = "memberRemoved";
     public const string CrewModelSet      = "crewModelSet";
     public const string BotRemoved        = "botRemoved";
+    public const string WorkQueued        = "workQueued";
+    public const string WorkAnswered      = "workAnswered";
+    public const string WorkCancelled     = "workCancelled";
+    public const string WorkRetried       = "workRetried";
 
     public const string DaemonAdded        = "daemonAdded";
     public const string DaemonRemoved      = "daemonRemoved";
@@ -150,6 +154,10 @@ public static class AuditEvents
         MemberRemoved         => "Member removed",
         CrewModelSet          => "Crew model set",
         BotRemoved            => "Bot removed",
+        WorkQueued            => "Work queued",
+        WorkAnswered          => "Work answered",
+        WorkCancelled         => "Work cancelled",
+        WorkRetried           => "Work retried",
         DaemonAdded           => "Daemon added",
         DaemonRemoved         => "Daemon removed",
         DaemonConnected       => "Daemon connected",

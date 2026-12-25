@@ -20,7 +20,7 @@ export default defineConfig({
 			sidebar: [
 				{
 					label: 'Start here',
-					items: ['start/install', 'start/quickstart'],
+					items: ['start/install', 'start/quickstart', 'guides/software-factory'],
 				},
 				{
 					label: 'Guides',

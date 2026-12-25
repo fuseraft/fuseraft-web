@@ -1,3 +1,4 @@
+using fuseraft.Web.Models;
 using fuseraft.Web.Services;
 using fuseraft.Web.Services.Users;
 
@@ -159,5 +160,103 @@ public sealed class BotServiceTests
         Assert.Empty(bot.Teams);
         Assert.Empty(bot.LastRun!.TeamRuns);
         Assert.Equal(0, bot.Budget.MaxTeamMinutes);
+    }
+
+    [Fact]
+    public async Task New_bot_with_teams_passes_them_and_its_team_minutes()
+    {
+        _cli.Responses["bot new builder --description d --goal g --team .fuseraft/config/swe.yaml --team-minutes 90 --json"] =
+            """{"protocolVersion":1,"item":{"name":"builder"}}""";
+
+        var bot = await _bots.CreateAsync("/srv/bob/p", new NewBot
+        {
+            Name = "builder", Description = "d", Goal = "g", Teams = [".fuseraft/config/swe.yaml", " "], TeamMinutes = 90,
+        });
+
+        Assert.Equal("builder", bot.Name);
+    }
+
+    [Fact]
+    public void Team_files_are_the_projects_config_files_as_paths_from_its_root()
+    {
+        var root = Directory.CreateTempSubdirectory("fuseraft-web-teams-").FullName;
+        try
+        {
+            var config = Path.Combine(root, ".fuseraft", "config");
+            Directory.CreateDirectory(config);
+            foreach (var f in new[] { "swe.yaml", "review.yml", "ops.json", "notes.md" }) File.WriteAllText(Path.Combine(config, f), "");
+            var bots = new BotService(_cli, WorkspaceAccess.For(new WebUser { Id = "u1", UserName = "bob", Home = "/h", WorkspaceRoots = [root] }));
+
+            Assert.Equal([".fuseraft/config/ops.json", ".fuseraft/config/review.yml", ".fuseraft/config/swe.yaml"], bots.TeamFiles(root));
+            Assert.Empty(bots.TeamFiles(Path.Combine(root, "elsewhere")));
+            Assert.Throws<UnauthorizedAccessException>(() => _bots.TeamFiles(root));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task A_running_team_runs_progress_is_read_and_a_stopped_one_can_be_resumed()
+    {
+        _cli.Responses["bot list --json"] = """
+            {"protocolVersion":1,"items":[{"name":"builder","description":"d","goal":"g","triggers":[],"allow":[],
+             "budget":{"maxWakesPerDay":24,"maxAudits":5,"maxMinutes":30,"maxTeamMinutes":90},
+             "teams":[{"name":"swe","path":"/srv/bob/p/.fuseraft/config/swe.yaml"}],
+             "lastRun":{"id":"r2","trigger":"manual","startedAt":"2026-12-24T10:00:00Z","outcome":"running",
+               "teamRuns":[
+                 {"team":"swe","task":"Add a flag","startedAt":"2026-12-24T10:00:05Z","sessionId":"t1","outcome":"timedOut","turns":9,"error":"Stopped after 90 minutes"},
+                 {"team":"swe","task":"Add a flag","startedAt":"2026-12-24T11:30:05Z","sessionId":"t1","resumedFrom":"t1","agent":"Tester","outcome":"running","turns":2}]},
+             "sourcePath":"/srv/bob/p/.fuseraft/bots/builder.md"}]}
+            """;
+
+        var runs = Assert.Single(await _bots.ListAsync("/srv/bob/p")).LastRun!.TeamRuns;
+
+        Assert.True(runs[0].Resumable);
+        Assert.Equal(("Tester", "t1", false), (runs[1].Agent, runs[1].ResumedFrom, runs[1].Resumable));
+        var message = BotService.ResumeMessage(runs[0]);
+        Assert.Contains("resume \"t1\"", message);
+        Assert.Contains("timedOut (Stopped after 90 minutes)", message);
+        Assert.Contains("Add a flag", message);
+    }
+
+    [Fact]
+    public async Task Work_items_are_listed_queued_and_answered_through_fuseraft_work()
+    {
+        _cli.Responses["work list --all --json"] = """
+            {"protocolVersion":1,"items":[
+              {"id":"w1","title":"Fix login","station":"builder","state":"waitingOnPerson","waitingOn":{"reason":"Which DB?","person":"owner"},"tokens":12000,"returns":1},
+              {"id":"w2","title":"Docs","station":"builder","state":"done","tokens":4000}]}
+            """;
+        _cli.Responses["work add Add a flag --station builder --detail It prints debug logs --by bob (fuseraft-web) --json"] = """{"protocolVersion":1,"item":{"id":"w3","title":"Add a flag","station":"builder"}}""";
+        _cli.Responses["work resolve w1 staging --to reviewer --by bob (fuseraft-web) --json"] = """{"protocolVersion":1,"item":{"id":"w1","state":"queued","station":"reviewer"}}""";
+        _cli.Responses["work retry w2 --by bob (fuseraft-web) --json"] = """{"protocolVersion":1,"item":{"id":"w2","state":"queued"}}""";
+
+        var items = await _bots.WorkAsync("/srv/bob/p");
+        Assert.True(items[0].Waiting);
+        Assert.Equal("owner", items[0].WaitingOn!.Person);
+        Assert.Equal("w3", (await _bots.AddWorkAsync("/srv/bob/p", " Add a flag ", "builder", "It prints debug logs", "bob")).Id);
+        Assert.Equal("reviewer", (await _bots.ResolveWorkAsync("/srv/bob/p", "w1", "staging", "reviewer", "bob")).Station);
+        Assert.Equal("queued", (await _bots.RetryWorkAsync("/srv/bob/p", "w2", "bob")).State);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _bots.ResolveWorkAsync("/srv/bob/p", "w1", " ", null, "bob"));
+    }
+
+    [Fact]
+    public void Work_stats_count_what_moves_waits_and_what_done_work_cost()
+    {
+        var now = DateTimeOffset.UtcNow;
+        List<WireWorkItem> items =
+        [
+            new() { Id = "a", State = "building" },
+            new() { Id = "b", State = "waitingOnPerson" },
+            new() { Id = "c", State = "done", Tokens = 10_000, Returns = 1, CreatedAt = now.AddHours(-3), UpdatedAt = now },
+            new() { Id = "d", State = "done", Tokens = 30_000, CreatedAt = now.AddHours(-1), UpdatedAt = now },
+            new() { Id = "e", State = "failed" },
+        ];
+        var s = WorkStats.Of(items);
+        Assert.Equal((1, 1, 2, 1), (s.InFlight, s.Waiting, s.Done, s.Failed));
+        Assert.Equal(20_000, s.TokensPerDone);
+        Assert.Equal(0.5, s.ReworkRate);
+        Assert.Equal(TimeSpan.FromHours(3), s.MedianToDone);
+        Assert.Equal("1.2M", WorkStats.Tokens(1_234_567));
+        Assert.Equal("3h 5m", WorkStats.Span(TimeSpan.FromMinutes(185)));
     }
 }

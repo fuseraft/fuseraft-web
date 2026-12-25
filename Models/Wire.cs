@@ -274,12 +274,87 @@ public sealed record WireBot
     public Dictionary<string, List<string>> Approvers { get; init; } = [];
     /// <summary><c>teams</c>: the team files it may run with <c>bot_run_team</c> (CLI 1.53.0+).</summary>
     public List<WireBotTeam>    Teams        { get; init; } = [];
+    /// <summary><c>escalate</c>: who its stuck work items go to (CLI 1.55.0+).</summary>
+    public string?              Escalate     { get; init; }
+    /// <summary>Work items a parallel wake of it is working on now (CLI 1.55.0+).</summary>
+    public List<string>         Lanes        { get; init; } = [];
 
     /// <summary>Nothing wakes the bot until a person enables it (again).</summary>
     public bool NeedsEnabling => Enablement is "notEnabled" or "changed";
 
     /// <summary>An <c>approvals.allow</c> entry lets it run any shell command unasked.</summary>
     public bool AnyShell => Allow.Any(a => a.Trim().Equals("shell", StringComparison.OrdinalIgnoreCase) || a.Trim().Equals("shell_run", StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>One step of a work item's history (CLI 1.55.0+).</summary>
+public sealed record WireWorkEvent
+{
+    public DateTimeOffset At      { get; init; }
+    public string         By      { get; init; } = "";
+    public string         State   { get; init; } = "";
+    public string         Station { get; init; } = "";
+    public string?        Note    { get; init; }
+    public string?        Run     { get; init; }
+}
+
+public sealed record WireWorkWait
+{
+    public string         Reason { get; init; } = "";
+    public string?        Person { get; init; }
+    public DateTimeOffset Since  { get; init; }
+}
+
+/// <summary>A crew's work item, as <c>work list --json</c> gives it (CLI 1.55.0+).</summary>
+public sealed record WireWorkItem
+{
+    public string              Id        { get; init; } = "";
+    public string              Title     { get; init; } = "";
+    public string?             Detail    { get; init; }
+    public string?             Source    { get; init; }
+    public string              Station   { get; init; } = "";
+    public string              State     { get; init; } = "queued";
+    public string?             Owner     { get; init; }
+    public List<string>        DependsOn { get; init; } = [];
+    public DateTimeOffset      CreatedAt { get; init; }
+    public DateTimeOffset      UpdatedAt { get; init; }
+    public WireWorkWait?       WaitingOn { get; init; }
+    public long                Tokens    { get; init; }
+    public int                 Wakes     { get; init; }
+    public int                 Returns   { get; init; }
+    public string?             Branch    { get; init; }
+    public List<string>        Reports   { get; init; } = [];
+    public List<WireWorkEvent> History   { get; init; } = [];
+
+    public bool IsOpen   => State is not ("done" or "failed" or "cancelled");
+    public bool IsActive => State is "claimed" or "building" or "inReview";
+    public bool Waiting  => State == "waitingOnPerson";
+
+    /// <summary>From being added to being done, or to now while it's open.</summary>
+    public TimeSpan Age(DateTimeOffset now) => (IsOpen ? now : UpdatedAt) - CreatedAt;
+}
+
+/// <summary>The organization policy, as <c>policy --json</c> gives it (CLI 1.55.0+).</summary>
+public sealed record WirePolicy
+{
+    public string                           Path          { get; init; } = "";
+    public bool                             Present       { get; init; }
+    public List<string>                     Deny          { get; init; } = [];
+    public List<string>                     Ask           { get; init; } = [];
+    public Dictionary<string, List<string>> Approvers     { get; init; } = [];
+    public bool                             AllowAnyShell { get; init; } = true;
+    public WirePolicyBudget?                Budget        { get; init; }
+    public List<string>                     EndRequires   { get; init; } = [];
+    public List<string>                     Broken        { get; init; } = [];
+}
+
+public sealed record WirePolicyBudget
+{
+    public int?  MaxWakesPerDay  { get; init; }
+    public int?  MaxMinutes      { get; init; }
+    public long? MaxTokens       { get; init; }
+    public long? MaxTokensPerDay { get; init; }
+    public int?  MaxTeamMinutes  { get; init; }
+    public int?  MaxParallel     { get; init; }
 }
 
 /// <summary>Where a project's crew runs, as <c>crew --json</c> says it.</summary>
@@ -313,6 +388,11 @@ public sealed record WireBotTrigger
     public string?         Event       { get; init; }
     public string          Description { get; init; } = "";
     public DateTimeOffset? Next        { get; init; }
+    /// <summary>For a poll trigger: the command it runs (CLI 1.55.0+).</summary>
+    public string?         Command     { get; init; }
+    public string?         Forge       { get; init; }
+    /// <summary>The station its items are queued at instead of waking the bot (CLI 1.55.0+).</summary>
+    public string?         Queue       { get; init; }
 }
 
 public sealed record WireBotBudget
@@ -324,6 +404,10 @@ public sealed record WireBotBudget
     public long MaxTokensPerDay { get; init; }
     /// <summary>Minutes one team run may take (CLI 1.53.0+); 0 from an older CLI.</summary>
     public int MaxTeamMinutes   { get; init; }
+    /// <summary>Minutes an item may sit unchanged before it's nudged (CLI 1.55.0+).</summary>
+    public int MaxItemMinutes   { get; init; }
+    /// <summary>Wakes side by side, one per work item (CLI 1.55.0+); 1 from an older CLI.</summary>
+    public int MaxParallel      { get; init; } = 1;
 }
 
 /// <summary>A team file a bot may run.</summary>
@@ -341,6 +425,10 @@ public sealed record WireBotTeamRun
     public DateTimeOffset  StartedAt    { get; init; }
     public DateTimeOffset? EndedAt      { get; init; }
     public string?         SessionId    { get; init; }
+    /// <summary>The session this run continued; null for a fresh run (CLI 1.55.0+).</summary>
+    public string?         ResumedFrom  { get; init; }
+    /// <summary>The agent whose turn ended last, updated while the run goes (CLI 1.55.0+).</summary>
+    public string?         Agent        { get; init; }
     /// <summary><c>running</c>, <c>complete</c>, <c>failed</c>, <c>timedOut</c>, <c>overBudget</c> or <c>interrupted</c>.</summary>
     public string          Outcome      { get; init; } = "";
     public int             Turns        { get; init; }
@@ -350,6 +438,9 @@ public sealed record WireBotTeamRun
     public List<string>    Denied       { get; init; } = [];
     public string?         EventsPath   { get; init; }
     public string?         Error        { get; init; }
+
+    /// <summary>Stopped before it completed, with a checkpoint its bot can continue from.</summary>
+    public bool Resumable => SessionId is { Length: > 0 } && Outcome is "failed" or "timedOut" or "overBudget" or "interrupted";
 }
 
 /// <summary>One wake of a bot, as <c>bot log --json</c> and <c>bot wake --json</c> describe it.</summary>

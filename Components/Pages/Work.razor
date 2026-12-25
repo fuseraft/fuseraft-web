@@ -1,0 +1,360 @@
+@page "/work"
+@implements IDisposable
+@inject BotService BotService
+@inject WorkspaceService WorkspaceService
+@inject NavigationManager Nav
+@inject CurrentUser Current
+@inject fuseraft.Web.Services.Crews.CrewService CrewSvc
+@using fuseraft.Web.Services.Crews
+
+<PageTitle>Work — Fuseraft</PageTitle>
+
+<div class="page-header">
+    <h1>Work</h1>
+    @if (_items is not null && _stations.Count > 0 && Svc.Can(CrewPermission.Wake))
+    {
+        <button class="btn btn-primary" @onclick="OpenAdd">+ Queue work</button>
+    }
+</div>
+
+<p class="muted bots-intro">
+    The crew's work items: what each station is building, what waits on a person, and what finished work cost.
+    Bots move items with their work tools; a poll trigger with <code>queue:</code> feeds the queue from any system.
+    <a href="https://fuseraft.ai/fuseraft-web/guides/software-factory/" target="_blank" rel="noopener">Building a software factory</a>
+</p>
+
+@if (_myCrews.Count > 0)
+{
+    <div class="form-group" style="max-width:600px">
+        <label class="form-label">Whose work</label>
+        <select class="input" value="@(CrewId ?? "")" @onchange="OnWhoseChanged">
+            <option value="">Your project</option>
+            @foreach (var v in _myCrews) { <option value="@v.Crew.Id">Shared crew: @v.Crew.Name (@v.Role?.ToString().ToLowerInvariant())</option> }
+        </select>
+    </div>
+}
+@if (_crewView is null)
+{
+    <div class="form-group" style="max-width:600px">
+        <label class="form-label">Project</label>
+        <div class="input-with-btn">
+            <input @bind="_workspace" @bind:event="oninput" class="input" placeholder="/home/user/myproject" />
+            <button class="btn btn-sm btn-primary" @onclick="LoadAsync">Load</button>
+        </div>
+    </div>
+}
+
+@if (_error is not null) { <div class="error-banner">@_error</div> }
+
+@if (_items is { } items)
+{
+    var s = WorkStats.Of(items);
+    <div class="stats-row">
+        <div class="stat-card"><div class="stat-value @(s.InFlight > 0 ? "stat-active" : "")">@s.InFlight</div><div class="stat-label">In flight</div></div>
+        <div class="stat-card"><div class="stat-value">@s.Queued</div><div class="stat-label">Queued</div></div>
+        <div class="stat-card @(s.Waiting > 0 ? "stat-warn-card" : "")"><div class="stat-value @(s.Waiting > 0 ? "stat-warn" : "")">@s.Waiting</div><div class="stat-label">Waiting on a person</div></div>
+        <div class="stat-card @(_approvals > 0 ? "stat-warn-card" : "")"><div class="stat-value @(_approvals > 0 ? "stat-warn" : "")"><a href="@BotsLink">@_approvals</a></div><div class="stat-label">Approvals waiting</div></div>
+        <div class="stat-card"><div class="stat-value">@s.Done</div><div class="stat-label">Done (30 days)</div></div>
+        <div class="stat-card"><div class="stat-value">@(s.Done == 0 ? "—" : WorkStats.Tokens(s.TokensPerDone))</div><div class="stat-label">Tokens per done item</div></div>
+        <div class="stat-card"><div class="stat-value">@(s.MedianToDone is { } m ? WorkStats.Span(m) : "—")</div><div class="stat-label">Median time to done</div></div>
+        <div class="stat-card"><div class="stat-value">@(s.Done == 0 ? "—" : $"{s.ReworkRate:P0}")</div><div class="stat-label">Sent back at least once</div></div>
+    </div>
+
+    <div class="section-header"><h2 class="section-title">Exception queue</h2></div>
+    @if (!items.Any(i => i.Waiting))
+    {
+        <p class="muted">Nothing waits on a person. A bot puts an item here with <code>work_block</code>; one stuck with a bot past its <code>maxItemMinutes</code> lands here too.</p>
+    }
+    @foreach (var i in items.Where(i => i.Waiting).OrderBy(i => i.WaitingOn?.Since))
+    {
+        <div class="card work-exception">
+            <div class="card-body">
+                <div class="work-exception-head">
+                    <button class="link-btn mono" @onclick="() => _shown = i">@i.Id</button>
+                    <strong>@i.Title</strong>
+                    <span class="muted small">at @i.Station · waiting @WorkStats.Span(DateTimeOffset.UtcNow - (i.WaitingOn?.Since ?? i.UpdatedAt))@(i.WaitingOn?.Person is { } p ? $" · for {p}" : "")</span>
+                </div>
+                <p class="work-reason">@i.WaitingOn?.Reason</p>
+                @if (Svc.Can(CrewPermission.Answer))
+                {
+                    var reply = Reply(i.Id);
+                    <div class="work-answer">
+                        <textarea class="input" rows="2" placeholder="Your answer, or what you did" @bind="reply.Text" @bind:event="oninput"></textarea>
+                        <select class="input work-to" @bind="reply.To">
+                            <option value="">Back to @i.Station</option>
+                            @foreach (var st in _stations.Where(st => st != i.Station)) { <option value="@st">To @st</option> }
+                        </select>
+                        <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => ResolveAsync(i)">Answer</button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="section-header"><h2 class="section-title">In flight and queued</h2></div>
+    <table class="data-table">
+        <thead><tr><th>Item</th><th>Title</th><th>Station</th><th>State</th><th>Age</th><th>Tokens</th><th>Returns</th><th>Branch</th></tr></thead>
+        <tbody>
+        @{ var open = items.Where(i => i.IsOpen && !i.Waiting).OrderBy(i => i.IsActive ? 0 : 1).ThenBy(i => i.CreatedAt).ToList(); }
+        @if (open.Count == 0) { <tr><td colspan="8" class="empty-row">Nothing in flight.</td></tr> }
+        @foreach (var i in open)
+        {
+            <tr>
+                <td><button class="link-btn mono" @onclick="() => _shown = i">@i.Id</button></td>
+                <td>@i.Title@if (i.DependsOn.Count > 0) {<span class="muted small"> · after @string.Join(", ", i.DependsOn)</span>}</td>
+                <td>@i.Station</td>
+                <td><span class="status-badge @WorkStats.StateBadge(i.State)">@WorkStats.StateLabel(i.State)</span>@if (i.IsActive && i.Owner is { } o) {<span class="muted small"> by @o</span>}</td>
+                <td>@WorkStats.Span(i.Age(DateTimeOffset.UtcNow))</td>
+                <td>@(i.Tokens > 0 ? WorkStats.Tokens(i.Tokens) : "—")</td>
+                <td>@(i.Returns > 0 ? i.Returns : "—")</td>
+                <td class="mono small">@i.Branch</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+
+    <div class="section-header"><h2 class="section-title">Finished</h2></div>
+    <table class="data-table">
+        <thead><tr><th>Item</th><th>Title</th><th>Outcome</th><th>Took</th><th>Tokens</th><th>Wakes</th><th>Returns</th><th>Gate reports</th><th></th></tr></thead>
+        <tbody>
+        @{ var finished = items.Where(i => !i.IsOpen).OrderByDescending(i => i.UpdatedAt).ToList(); }
+        @if (finished.Count == 0) { <tr><td colspan="9" class="empty-row">Nothing finished in the last 30 days.</td></tr> }
+        @foreach (var i in finished)
+        {
+            <tr>
+                <td><button class="link-btn mono" @onclick="() => _shown = i">@i.Id</button></td>
+                <td>@i.Title</td>
+                <td><span class="status-badge @WorkStats.StateBadge(i.State)">@i.State</span></td>
+                <td>@WorkStats.Span(i.Age(DateTimeOffset.UtcNow))</td>
+                <td>@(i.Tokens > 0 ? WorkStats.Tokens(i.Tokens) : "—")</td>
+                <td>@i.Wakes</td>
+                <td>@(i.Returns > 0 ? i.Returns : "—")</td>
+                <td class="mono small">@string.Join(", ", i.Reports.Select(System.IO.Path.GetFileName))</td>
+                <td>
+                    @if (i.State is "failed" or "cancelled" && Svc.Can(CrewPermission.Manage))
+                    {
+                        <button class="btn btn-sm" disabled="@_busy" @onclick="() => RetryAsync(i)">Retry</button>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+
+    @if (_policy is { Present: true } policy)
+    {
+        <div class="section-header"><h2 class="section-title">Organization policy</h2></div>
+        <div class="card"><div class="card-body work-policy">
+            <p class="muted small mono">@policy.Path</p>
+            @if (policy.Deny.Count > 0) { <p>Bots are refused: <span class="mono">@string.Join(", ", policy.Deny)</span></p> }
+            @if (policy.Ask.Count > 0) { <p>Bots ask a person for: <span class="mono">@string.Join(", ", policy.Ask)</span></p> }
+            @if (!policy.AllowAnyShell) { <p>No bot may allow any shell command, only commands by prefix.</p> }
+            @if (policy.EndRequires.Count > 0) { <p>Every team's handoff to end checks: <span class="mono">@string.Join(", ", policy.EndRequires)</span></p> }
+            @foreach (var b in policy.Broken) { <div class="error-banner">@b</div> }
+        </div></div>
+    }
+}
+
+@if (_shown is { } item)
+{
+    <div class="dialog-backdrop" @onclick="() => _shown = null">
+        <div class="dialog dialog-wide" @onclick:stopPropagation>
+            <div class="dialog-header">
+                <h2><span class="mono">@item.Id</span> @item.Title</h2>
+                <button class="btn-icon" @onclick="() => _shown = null">✕</button>
+            </div>
+            <p>
+                <span class="status-badge @WorkStats.StateBadge(item.State)">@WorkStats.StateLabel(item.State)</span>
+                <span class="muted small">at @item.Station · @(item.Tokens > 0 ? WorkStats.Tokens(item.Tokens) : "0") tokens over @item.Wakes wake(s) · @item.Returns return(s)@(item.Source is { } src ? $" · from {src}" : "")@(item.Branch is { } br ? $" · {br}" : "")</span>
+            </p>
+            @if (item.Detail is { } d) { <pre class="work-detail">@d</pre> }
+            @if (item.Reports.Count > 0)
+            {
+                <p class="small">Gate reports, committed with the change on its branch: @foreach (var r in item.Reports) { <code>@r</code> }</p>
+            }
+            <table class="data-table">
+                <thead><tr><th>When</th><th>Who</th><th>State</th><th>Station</th><th>Note</th></tr></thead>
+                <tbody>
+                @foreach (var h in item.History)
+                {
+                    <tr><td class="small">@h.At.ToLocalTime().ToString("MMM d HH:mm")</td><td class="small">@h.By</td><td>@WorkStats.StateLabel(h.State)</td><td>@h.Station</td><td>@h.Note</td></tr>
+                }
+                </tbody>
+            </table>
+            <div class="dialog-footer">
+                @if (item.IsOpen && Svc.Can(CrewPermission.Manage))
+                {
+                    <button class="btn btn-danger" disabled="@_busy" @onclick="() => CancelAsync(item)">Cancel item</button>
+                }
+                <button class="btn" @onclick="() => _shown = null">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_adding)
+{
+    <div class="dialog-backdrop" @onclick="() => _adding = false">
+        <div class="dialog" @onclick:stopPropagation>
+            <div class="dialog-header">
+                <h2>Queue work</h2>
+                <button class="btn-icon" @onclick="() => _adding = false">✕</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Title</label>
+                <input class="input" @bind="_newTitle" placeholder="What done looks like, in one line" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Station</label>
+                <select class="input" @bind="_newStation">
+                    @foreach (var st in _stations) { <option value="@st">@st</option> }
+                </select>
+                <p class="form-hint">The bot that takes it. It wakes for it if it has an <code>event: work</code> trigger.</p>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Detail</label>
+                <textarea class="input" rows="5" @bind="_newDetail" placeholder="The task in full, and the check that proves it's done"></textarea>
+            </div>
+            <div class="dialog-footer">
+                <button class="btn" @onclick="() => _adding = false">Cancel</button>
+                <button class="btn btn-primary" disabled="@_busy" @onclick="AddAsync">Queue</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "crew")]
+    public string? CrewId { get; set; }
+
+    private string _workspace = string.Empty;
+    private List<WireWorkItem>? _items;
+    private List<string> _stations = [];
+    private int _approvals;
+    private WirePolicy? _policy;
+    private string? _error;
+    private bool _busy;
+    private WireWorkItem? _shown;
+    private bool _adding;
+    private string _newTitle = "", _newStation = "", _newDetail = "";
+    private sealed class Answer { public string Text { get; set; } = ""; public string To { get; set; } = ""; }
+    private readonly Dictionary<string, Answer> _answers = new();
+    private Answer Reply(string id) => _answers.TryGetValue(id, out var a) ? a : _answers[id] = new Answer();
+    private IReadOnlyList<CrewView> _myCrews = [];
+    private CrewView? _crewView;
+    private BotService? _crewBots;
+    private PeriodicTimer? _timer;
+    private bool _started;
+
+    private BotService Svc => _crewBots ?? BotService;
+    private string BotsLink => CrewId is { Length: > 0 } id ? $"/bots?crew={Uri.EscapeDataString(id)}" : "/bots";
+
+    private void OnWhoseChanged(ChangeEventArgs e) =>
+        Nav.NavigateTo(e.Value?.ToString() is { Length: > 0 } id ? $"/work?crew={Uri.EscapeDataString(id)}" : "/work");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _myCrews  = [.. CrewSvc.Visible().Where(v => v.IsMember)];
+        _crewView = null;
+        _crewBots = null;
+        _items    = null;
+        _error    = null;
+        if (CrewId is { Length: > 0 })
+        {
+            try
+            {
+                _crewView  = CrewSvc.Find(CrewId) is { IsMember: true } v ? v : throw new UnauthorizedAccessException("You're not a member of that crew.");
+                _crewBots  = await CrewSvc.BotsAsync(CrewId);
+                _workspace = _crewView.Crew.Project;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or FuseraftCliException)
+            {
+                _crewView = null;
+                _crewBots = null;
+                _error    = ex.Message;
+                return;
+            }
+        }
+        else _workspace = WorkspaceService.Current;
+        if (!string.IsNullOrWhiteSpace(_workspace)) await LoadAsync();
+        if (_started || !RendererInfo.IsInteractive) return;
+        _started = true;
+        _ = PollAsync();
+    }
+
+    private async Task PollAsync()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (await _timer.WaitForNextTickAsync())
+                if (!_busy && !string.IsNullOrWhiteSpace(_workspace)) await InvokeAsync(async () => { await LoadAsync(quiet: true); StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task LoadAsync() => await LoadAsync(quiet: false);
+
+    private async Task LoadAsync(bool quiet)
+    {
+        if (!quiet) _error = null;
+        try
+        {
+            var work = Svc.WorkAsync(_workspace);
+            var bots = Svc.ListAsync(_workspace);
+            var inbox = Svc.InboxAsync(_workspace);
+            _items     = await work;
+            _stations  = [.. (await bots).Where(b => !b.Personal).Select(b => b.Name).Order()];
+            _approvals = (await inbox).Count(i => i.Status == "pending");
+            if (_shown is { } shown) _shown = _items.FirstOrDefault(i => i.Id == shown.Id);
+            try { _policy = await Svc.PolicyAsync(_workspace); }
+            catch (FuseraftCliException ex) { _policy = null; _error ??= ex.Message; }
+        }
+        catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            if (!quiet) _error = ex.Message;
+        }
+    }
+
+    private void OpenAdd()
+    {
+        _newTitle = _newDetail = "";
+        _newStation = _stations.FirstOrDefault() ?? "";
+        _adding = true;
+    }
+
+    private Task AddAsync() => Act(async () =>
+    {
+        await Svc.AddWorkAsync(_workspace, _newTitle, _newStation, _newDetail, Current.User.UserName);
+        _adding = false;
+    });
+
+    private Task ResolveAsync(WireWorkItem i) => Act(async () =>
+    {
+        var reply = Reply(i.Id);
+        await Svc.ResolveWorkAsync(_workspace, i.Id, reply.Text, reply.To is { Length: > 0 } to ? to : null, Current.User.UserName);
+        _answers.Remove(i.Id);
+    });
+
+    private Task CancelAsync(WireWorkItem i) => Act(() => Svc.CancelWorkAsync(_workspace, i.Id, Current.User.UserName));
+
+    private Task RetryAsync(WireWorkItem i) => Act(() => Svc.RetryWorkAsync(_workspace, i.Id, Current.User.UserName));
+
+    private async Task Act(Func<Task> act)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await act();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _error = ex.Message;
+        }
+        finally { _busy = false; }
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

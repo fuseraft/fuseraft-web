@@ -50,6 +50,9 @@
         <NavLink href="/bots" class="nav-item">
             <Icon Name="bots" /><span>Bots</span>
         </NavLink>
+        <NavLink href="/work" class="nav-item">
+            <Icon Name="work" /><span>Work</span>
+        </NavLink>
         @if (Current.User.IsAdmin || CrewStore.For(Current.User.Id).Count > 0)
         {
             <NavLink href="/crews" class="nav-item">

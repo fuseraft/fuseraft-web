@@ -84,7 +84,7 @@ else
                 <button class="btn-icon" title="Dismiss" @onclick="() => _finished.RemoveAll(f => f.Run.Id == run.Id)">✕</button>
             </div>
             @if (run.Error is { } err) { <div class="error-banner">@err</div> }
-            <BotTeamRuns Runs="run.TeamRuns" />
+            <BotTeamRuns Runs="run.TeamRuns" OnResume="@ResumeHandler(bot)" />
             @if (run.Report is { Length: > 0 } report) { <Markdown Text="@report" /> }
         </div>
     </div>
@@ -257,6 +257,11 @@ else if (_bots is not null)
                             {
                                 <dt>Last wake</dt>
                                 <dd><span class="status-badge @OutcomeClass(last.Outcome)">@last.Outcome</span> <span class="muted small">@Ago(last.StartedAt) · @last.Trigger</span></dd>
+                                @if (last.Outcome == "running" && last.TeamRuns.Count > 0)
+                                {
+                                    <dt>Team runs</dt>
+                                    <dd><BotTeamRuns Runs="last.TeamRuns" /></dd>
+                                }
                             }
                         </dl>
 
@@ -487,7 +492,7 @@ else if (_bots is not null)
                     @foreach (var d in run.Denied) { <div class="small">Denied: <Markdown Text="@d" /></div> }
                     @if (run.FilesChanged.Count > 0) { <div class="small muted">Changed: @string.Join(", ", run.FilesChanged)</div> }
                     @if (run.Error is { } err) { <div class="error-banner">@err</div> }
-                    <BotTeamRuns Runs="run.TeamRuns" />
+                    <BotTeamRuns Runs="run.TeamRuns" OnResume="@ResumeHandler(log.Bot.Name)" />
                     @if (run.Report is { Length: > 0 } report) { <Markdown Text="@report" /> }
                 </div>
             }
@@ -544,6 +549,23 @@ else if (_bots is not null)
                 }
                 <input class="input" @bind="nb.Cron" placeholder="Schedule (cron), e.g. 0 9 * * 1-5 for weekday mornings" />
             </div>
+            @if (_teamFiles.Count > 0)
+            {
+                <div class="form-group">
+                    <label class="form-label">Teams it may run <span class="form-optional">(bot_run_team)</span></label>
+                    @foreach (var team in _teamFiles)
+                    {
+                        <label class="checkbox-label">
+                            <input type="checkbox" checked="@nb.Teams.Contains(team)" @onchange="e => Toggle(nb.Teams, team, (bool)e.Value!)" /> <code>@team</code>
+                        </label>
+                    }
+                    @if (nb.Teams.Count > 0)
+                    {
+                        <input class="input" type="number" min="1" max="1440" @bind="nb.TeamMinutes" placeholder="Minutes per team run (default 120)" />
+                    }
+                    <p class="form-hint">A team run works under this bot's approvals and token budget, and its gates decide when the work is done.</p>
+                </div>
+            }
             <div class="form-group">
                 <label class="form-label">Allowed while nobody watches <span class="form-optional">(one per line)</span></label>
                 <textarea class="input" rows="3" @bind="_allowText" placeholder="write_file&#10;shell: dotnet test"></textarea>
@@ -589,6 +611,7 @@ else if (_bots is not null)
     private (string Title, WireBotAudit Audit, string Key)? _remoteAudit;
     private string? _notice;
     private NewBot? _new;
+    private IReadOnlyList<string> _teamFiles = [];
     private string  _allowText = string.Empty;
     private string? _newError;
     private PeriodicTimer? _timer;
@@ -875,7 +898,19 @@ else if (_bots is not null)
         _new       = new NewBot();
         _allowText = string.Empty;
         _newError  = null;
+        try { _teamFiles = Svc.TeamFiles(_workspace); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or IOException) { _teamFiles = []; }
     }
+
+    /// <summary>Resume… on an unfinished team run: the bot's Wake panel, with the message that has it continue the run.</summary>
+    private EventCallback<WireBotTeamRun> ResumeHandler(string bot) =>
+        !Svc.Can(CrewPermission.Wake) ? default : EventCallback.Factory.Create<WireBotTeamRun>(this, run =>
+        {
+            _log         = null;
+            _wakeFor     = bot;
+            _messageFor  = null;
+            _wakeMessage = BotService.ResumeMessage(run);
+        });
 
     private static void Toggle(List<string> list, string value, bool on)
     {

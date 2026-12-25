@@ -2464,3 +2464,14 @@ kbd {
 .bot-team-run[open] > summary { margin-bottom: 6px; }
 .bot-team-report { border-left: 2px solid var(--border); padding-left: 8px; margin-top: 6px; }
 .bot-team-report .md p { margin: 4px 0; }
+.bot-team-actions { margin-top: 6px; }
+
+/* Work console */
+.work-exception { margin-bottom: 10px; border-left: 3px solid var(--warn, #d9a400); }
+.work-exception-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.work-reason { margin: 6px 0 10px; white-space: pre-wrap; }
+.work-answer { display: grid; grid-template-columns: 1fr 180px auto; gap: 8px; align-items: start; }
+.work-answer .work-to { height: auto; }
+.work-detail { white-space: pre-wrap; max-height: 240px; overflow: auto; font-size: 0.85rem; }
+.work-policy p { margin: 4px 0; }
+@media (max-width: 720px) { .work-answer { grid-template-columns: 1fr; } }
