@@ -39,6 +39,7 @@ For people who don't trust each other, run one container each, or run fuseraft-w
   `ai.fuseraft.cli.version` label.
 - `git`, and `tini` as process 1, so processes agents leave behind are reaped.
 - A `HEALTHCHECK` that runs `fuseraft-web healthcheck` against [`/readyz`](/fuseraft-web/deploy/monitoring/).
+  Docker and Compose use it; Podman needs `--health-cmd 'fuseraft-web healthcheck'`.
 
 From v0.23.1 each image is signed with Sigstore and carries its SBOM and build provenance; see
 [Verifying a release](/fuseraft-web/security/#verifying-a-release).
