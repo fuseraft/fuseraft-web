@@ -408,17 +408,6 @@ else
                     }
                 }
 
-                @foreach (var req in Broker.GetPending(Current.User, session.SessionId).Where(r => r.Source == ApprovalSource.Repl))
-                {
-                    <ApprovalCard @key="req.Id" Request="req" ShowSource="false" />
-                }
-
-                @if (session.Question is { } question)
-                {
-                    <QuestionCard @key="question" Question="question"
-                                  OnAnswer="answer => ReplService.AnswerQuestion(Current.User, session.Key, answer)" />
-                }
-
                 @if (busy && session.Shell is null)
                 {
                     var live = session.LiveParts();
@@ -436,6 +425,17 @@ else
                             </div>
                         }
                     </div>
+                }
+
+                @foreach (var req in Broker.GetPending(Current.User, session.SessionId).Where(r => r.Source == ApprovalSource.Repl))
+                {
+                    <ApprovalCard @key="req.Id" Request="req" ShowSource="false" />
+                }
+
+                @if (session.Question is { } question)
+                {
+                    <QuestionCard @key="question" Question="question"
+                                  OnAnswer="answer => ReplService.AnswerQuestion(Current.User, session.Key, answer)" />
                 }
             </div>
 
@@ -457,6 +457,14 @@ else
                         </ul>
                     </details>
                 }
+                @if (session.Ended)
+                {
+                    <div class="callout callout-warn repl-ended">
+                        <span>This chat has ended: its fuseraft process exited. Start a new chat to carry on.</span>
+                    </div>
+                }
+                else
+                {
                 <div class="repl-input-area">
                     @if (_attachments.Count > 0 || _attachError is not null)
                     {
@@ -504,6 +512,7 @@ else
                         <span class="muted small repl-send-hint">Enter to send · Shift+Enter for a new line</span>
                     </div>
                 </div>
+                }
             </div>
         </div>
     }

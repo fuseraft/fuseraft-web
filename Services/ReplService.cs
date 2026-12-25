@@ -54,6 +54,8 @@ public sealed class ActiveReplSession : IDisposable
     public string?    StreamingText  { get; set; }
     public string?    StreamingTools { get; set; }
     public string?    Error          { get; set; }
+    /// <summary>The chat's fuseraft process is gone without ending the chat: it takes no more messages.</summary>
+    public bool       Ended          { get; set; }
     /// <summary>The agent's open question; the reply waits until it's answered or skipped.</summary>
     public ReplQuestion? Question    { get; set; }
     /// <summary>The model's whole to-do list, from the latest <c>todo</c> event (fuseraft v1.50.0 or later); empty when it has none.</summary>
@@ -125,6 +127,9 @@ public sealed class ReplService : IDisposable
 
     /// <summary>The <see cref="BridgeTag.Kind"/> of a chat's relay.</summary>
     public const string Kind = "repl";
+
+    /// <summary>The key fuseraft sends a server on this machine or network that needs none.</summary>
+    internal const string LocalServerKey = "no-key";
 
     // Older CLIs read a line sent while busy as the answer to the next approval: it's denied and the message lost.
     internal static readonly Version InputWhileBusySince = new(1, 20, 0);
@@ -259,6 +264,10 @@ public sealed class ReplService : IDisposable
         // extension uses so the CLI picks it up in --vscode mode.
         if (await _profiles.For(user).GetKeyAsync(profile.Id) is { Length: > 0 } apiKey)
             env["FUSERAFT_API_KEY"] = apiKey;
+        // A keyless profile for a server on this machine or network: a fuseraft whose own settings name no model
+        // doesn't count --endpoint as set up, so it's given the placeholder fuseraft itself sends such servers.
+        else if (LocalEndpoint.KeyOptional(profile.Provider, profile.Endpoint))
+            env["FUSERAFT_API_KEY"] = LocalServerKey;
 
         var tag = new BridgeTag
         {
@@ -360,8 +369,11 @@ public sealed class ReplService : IDisposable
                 _hitl.CancelSession(s.SessionId);
                 s.Question = null;
                 var exit = await bridge.WaitForExitAsync();
+                // An error it reported just before exiting, such as a missing key, says more than the exit code.
+                var reported = s.Status == ReplStatus.Error ? s.Error : null;
+                s.Ended          = true;
                 s.Status         = ReplStatus.Error;
-                s.Error          = $"fuseraft exited unexpectedly (exit {exit}). {bridge.StderrTail.Split('\n').LastOrDefault()}".Trim();
+                s.Error          = reported ?? $"fuseraft exited unexpectedly (exit {exit}). {bridge.StderrTail.Split('\n').LastOrDefault()}".Trim();
                 s.StreamingText  = null;
                 s.StreamingTools = null;
                 died = s;
@@ -798,7 +810,7 @@ public sealed class ReplService : IDisposable
 
     public void SendMessage(WebUser user, string key, string text, IReadOnlyList<ReplImage>? images = null)
     {
-        if (GetSession(user, key) is not { } s) return;
+        if (GetSession(user, key) is not { } s || s.Ended) return;
         if (s.Status == ReplStatus.Thinking && !s.InputWhileBusy) return;
 
         var trimmed = text.Trim();
