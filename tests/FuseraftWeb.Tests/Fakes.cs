@@ -38,6 +38,11 @@ internal sealed class FakeCli() : FuseraftCli(Options.Create(new FuseraftCliOpti
         return Task.FromResult(Export(sessionId));
     }
 
+    /// <summary>What <see cref="StoredKeyAsync"/> answers: the key in fuseraft's keychain.</summary>
+    public string? StoredKey { get; set; }
+
+    public override Task<string?> StoredKeyAsync() => Task.FromResult(StoredKey);
+
     public override FuseraftCli ForHome(string home)
     {
         Homes.Add(home);

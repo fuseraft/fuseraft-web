@@ -163,6 +163,7 @@ builder.Services.AddScoped(sp => new ConfigService(UserCli(sp), sp.GetRequiredSe
 builder.Services.AddScoped(sp => new OrchestrationTemplateService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
 builder.Services.AddScoped(sp => sp.GetRequiredService<ModelProfileRegistry>().For(sp.GetRequiredService<CurrentUser>().User));
 builder.Services.AddScoped(sp => new ModelCatalogService(UserCli(sp), sp.GetRequiredService<ModelProfileService>()));
+builder.Services.AddScoped(sp => new CliModelImport(UserCli(sp)));
 builder.Services.AddScoped<WorkspaceService>();
 
 builder.Services.AddFuseraftHealth();
