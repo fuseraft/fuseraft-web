@@ -29,7 +29,13 @@ fuseraft-web healthcheck http://127.0.0.1:8080/readyz
 The [container image](/fuseraft-web/deploy/container/) runs it as its `HEALTHCHECK` every 30
 seconds, so `docker ps` shows the container as `healthy` or `unhealthy`, and Compose's
 `depends_on: condition: service_healthy` waits for it. (The image has no curl; the probe is the
-server binary itself.)
+server binary itself.) Podman doesn't read a health check from an OCI image, which the published
+image is, so give it one when you run it:
+
+```bash
+podman run -d --name fuseraft-web --health-cmd 'fuseraft-web healthcheck' --health-interval 30s \
+  -p 127.0.0.1:5000:5000 -v fuseraft-data:/data ghcr.io/fuseraft/fuseraft-web:0.23.1
+```
 
 In Kubernetes:
 
