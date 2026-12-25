@@ -64,11 +64,33 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access, CrewGate
         if (!string.IsNullOrWhiteSpace(bot.Cron)) args.AddRange(["--cron", bot.Cron.Trim()]);
         foreach (var e in bot.Events) args.AddRange(["--event", e]);
         foreach (var rule in bot.Allow.Where(r => !string.IsNullOrWhiteSpace(r))) args.AddRange(["--allow", rule.Trim()]);
+        foreach (var team in bot.Teams.Where(t => !string.IsNullOrWhiteSpace(t))) args.AddRange(["--team", team.Trim()]);
+        if (bot.Teams.Count > 0 && bot.TeamMinutes is { } minutes) args.AddRange(["--team-minutes", minutes.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (bot.Worktree) args.Add("--worktree");
         args.AddRange(By);
         args.Add("--json");
         return cli.ItemInAsync<WireBot>(dir, [.. args]);
     }
+
+    /// <summary>
+    /// The team files a new bot may be given (<c>.fuseraft/config/*.yaml</c>, <c>.yml</c>, <c>.json</c>), as paths from
+    /// the project root, the form <c>bot new --team</c> takes.
+    /// </summary>
+    public IReadOnlyList<string> TeamFiles(string workspace)
+    {
+        var root = Dir(workspace, CrewPermission.Manage);
+        var dir  = Path.Combine(root, ".fuseraft", "config");
+        if (!Directory.Exists(dir)) return [];
+        return [.. Directory.EnumerateFiles(dir)
+            .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".yaml" or ".yml" or ".json")
+            .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The wake message that has a bot continue an unfinished team run from its checkpoint (CLI 1.55.0+).</summary>
+    public static string ResumeMessage(WireBotTeamRun run) =>
+        $"Resume the {run.Team} team run {run.SessionId} from its checkpoint: call bot_run_team with team \"{run.Team}\" and resume \"{run.SessionId}\". " +
+        $"It stopped as {run.Outcome}{(run.Error is { Length: > 0 } e ? $" ({e})" : "")}. Its task was: {run.Task}";
 
     /// <summary>One wake now; returns when it's over, which can take as long as the bot's <c>maxMinutes</c>.</summary>
     public Task<WireBotRun> WakeAsync(string workspace, string bot, string? message)
@@ -125,6 +147,51 @@ public sealed class BotService(FuseraftCli cli, WorkspaceAccess access, CrewGate
         gate?.Record(AuditEvents.BotRemoved, $"removed bot {bot}");
     }
 
+    /// <summary>The crew's work items, finished ones (kept 30 days) too (CLI 1.55.0+).</summary>
+    public Task<List<WireWorkItem>> WorkAsync(string workspace) =>
+        cli.ListInAsync<WireWorkItem>(Dir(workspace, CrewPermission.View), "work", "list", "--all", "--json");
+
+    /// <summary>Queues work at a station; it wakes that bot if it has a work trigger.</summary>
+    public async Task<WireWorkItem> AddWorkAsync(string workspace, string title, string station, string? detail, string by)
+    {
+        if (string.IsNullOrWhiteSpace(title)) throw new InvalidOperationException("Give the work a title.");
+        string[] args = ["work", "add", title.Trim(), "--station", station, .. string.IsNullOrWhiteSpace(detail) ? [] : new[] { "--detail", detail.Trim() }];
+        var item = await cli.ItemInAsync<WireWorkItem>(Dir(workspace, CrewPermission.Wake), [.. args, .. Who(by), "--json"]);
+        gate?.Record(AuditEvents.WorkQueued, $"queued work {item.Id} at {station}: {item.Title}");
+        return item;
+    }
+
+    /// <summary>Answers an item in the exception queue, and queues it again, at <paramref name="station"/> or where it was.</summary>
+    public async Task<WireWorkItem> ResolveWorkAsync(string workspace, string id, string answer, string? station, string by)
+    {
+        if (string.IsNullOrWhiteSpace(answer)) throw new InvalidOperationException("Write the answer.");
+        string[] args = ["work", "resolve", id, answer.Trim(), .. string.IsNullOrWhiteSpace(station) ? [] : new[] { "--to", station }];
+        var item = await cli.ItemInAsync<WireWorkItem>(Dir(workspace, CrewPermission.Answer), [.. args, .. Who(by), "--json"]);
+        gate?.Record(AuditEvents.WorkAnswered, $"answered work {id}: {answer.Trim()}");
+        return item;
+    }
+
+    public async Task<WireWorkItem> CancelWorkAsync(string workspace, string id, string by)
+    {
+        var item = await cli.ItemInAsync<WireWorkItem>(Dir(workspace, CrewPermission.Manage), ["work", "cancel", id, .. Who(by), "--json"]);
+        gate?.Record(AuditEvents.WorkCancelled, $"cancelled work {id}");
+        return item;
+    }
+
+    public async Task<WireWorkItem> RetryWorkAsync(string workspace, string id, string by)
+    {
+        var item = await cli.ItemInAsync<WireWorkItem>(Dir(workspace, CrewPermission.Manage), ["work", "retry", id, .. Who(by), "--json"]);
+        gate?.Record(AuditEvents.WorkRetried, $"retried work {id}");
+        return item;
+    }
+
+    /// <summary>The organization policy the CLI enforces on this server (CLI 1.55.0+).</summary>
+    public Task<WirePolicy> PolicyAsync(string workspace) =>
+        cli.ItemInAsync<WirePolicy>(Dir(workspace, CrewPermission.View), "policy", "--json");
+
+    // In a crew the gate names the member; in a person's own project, the person and where it came from.
+    private string[] Who(string by) => gate is null ? ["--by", $"{by} (fuseraft-web)"] : By;
+
     private async Task<WireBotInboxItem> Resolve(string workspace, string bot, string id, string by, string[] args, bool always = false)
     {
         var dir = Dir(workspace, always ? CrewPermission.Manage : CrewPermission.Answer);
@@ -152,4 +219,8 @@ public sealed class NewBot
     public List<string> Events      { get; set; } = [];
     public List<string> Allow       { get; set; } = [];
     public bool         Worktree    { get; set; }
+    /// <summary>Team files it may run with <c>bot_run_team</c>, as paths from the project root (CLI 1.55.0+).</summary>
+    public List<string> Teams       { get; set; } = [];
+    /// <summary><c>budget.maxTeamMinutes</c>; null keeps the CLI's default.</summary>
+    public int?         TeamMinutes { get; set; }
 }
