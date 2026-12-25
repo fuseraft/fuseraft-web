@@ -67,6 +67,56 @@ public sealed class ReplServiceTests : IDisposable
         Assert.Empty(_cli.Started);
     }
 
+    [Fact]
+    public async Task A_keyless_profile_for_a_local_server_gets_fuserafts_placeholder_key()
+    {
+        var bob = _accounts.Add("bob", roots: ["/w"]);
+        await _profiles.For(bob).SaveAsync(new ModelProfile
+        {
+            Id = "p1", Name = "Local", ModelId = "qwen3", Provider = "other", Endpoint = "http://127.0.0.1:8000/v1",
+        }, null, AuditActor.System);
+        _cli.Bridges.Enqueue(new FakeBridge().Send(Ready()));
+        var repl = new ReplService(_profiles, _cli, _broker);
+
+        await repl.CreateSessionAsync(bob, "p1", "", "/w");
+
+        Assert.Equal("no-key", _cli.Environments[0]!["FUSERAFT_API_KEY"]);
+    }
+
+    [Fact]
+    public async Task A_keyless_profile_for_a_public_endpoint_gets_no_key()
+    {
+        var bob = _accounts.Add("bob", roots: ["/w"]);
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7", Provider = "xai" }, null, AuditActor.System);
+        _cli.Bridges.Enqueue(new FakeBridge().Send(Ready()));
+        var repl = new ReplService(_profiles, _cli, _broker);
+
+        await repl.CreateSessionAsync(bob, "p1", "", "/w");
+
+        Assert.False(_cli.Environments[0]!.ContainsKey("FUSERAFT_API_KEY"));
+    }
+
+    [Fact]
+    public async Task A_chat_whose_fuseraft_exits_ends_keeps_its_reason_and_takes_no_more_messages()
+    {
+        var bob = _accounts.Add("bob", roots: ["/w"]);
+        await _profiles.For(bob).SaveAsync(new ModelProfile { Id = "p1", Name = "Grok", ModelId = "grok-4.7" }, "sk-bob", AuditActor.System);
+        var bridge = new FakeBridge().Send(new { type = "error", text = "fuseraft is not configured. No API key." });
+        _cli.Bridges.Enqueue(bridge);
+        var repl = new ReplService(_profiles, _cli, _broker);
+        var key = await repl.CreateSessionAsync(bob, "p1", "", "/w");
+
+        bridge.Exit(1);
+        var session = repl.GetSession(bob, key)!;
+        await Wait.UntilAsync(() => session.Ended, "the chat to end");
+        repl.SendMessage(bob, key, "look around");
+
+        Assert.Equal(ReplStatus.Error, session.Status);
+        Assert.Equal("fuseraft is not configured. No API key.", session.Error);
+        Assert.DoesNotContain(session.Messages, m => m.Role == "user");
+        Assert.Empty(bridge.InputLines);
+    }
+
     [Theory]
     [InlineData("", "", new string[0])]
     [InlineData("other", "https://gw.example/v1", new[] { "--endpoint", "https://gw.example/v1" })]

@@ -2240,7 +2240,7 @@ select.setting-input { max-width: 200px; }
 .tool-card-state { width: 1em; text-align: center; color: var(--muted); }
 .tool-card.ok .tool-card-state { color: var(--ok); }
 .tool-card.failed .tool-card-state { color: var(--err); }
-.tool-card.running .tool-card-state { color: var(--accent); animation: repl-blink 1s step-end infinite; }
+.tool-card.running .tool-card-state { color: var(--accent); display: inline-block; animation: spin 1.4s linear infinite; }
 .tool-card-name { font-family: var(--mono); font-weight: 500; }
 .tool-card-summary { color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .tool-card-agent { color: var(--purple); }
