@@ -19,8 +19,14 @@ A problem in the `fuseraft` CLI itself, rather than in fuseraft-web, belongs in
 
 ## Supported versions
 
-Fixes go into the latest release. Upgrade to it to get them: see
-[Upgrading](https://fuseraft.ai/fuseraft-web/deploy/container/#upgrading) for the container image.
+| Version | Security fixes |
+|---------|---------------|
+| Latest release | ✅ Yes |
+| Older releases | ❌ No: please upgrade |
+
+Security fixes ship as a new patch release, and aren't backported to older minor versions. The container image bundles a `fuseraft` CLI version, so a CLI security fix is followed by a web patch release that bundles it. See
+[Upgrading](https://fuseraft.ai/fuseraft-web/deploy/container/#upgrading) for the container image, and
+[Verifying a release](https://fuseraft.ai/fuseraft-web/security/#verifying-a-release) to check a download or image before you run it.
 
 ## What's in scope
 
