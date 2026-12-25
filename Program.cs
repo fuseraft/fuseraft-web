@@ -31,7 +31,11 @@ if (args is ["healthcheck", .. var probeArgs])
 if (InfoCommand.TryRun(args, Console.Out) is { } infoExit)
     return infoExit;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args            = args,
+    ContentRootPath = InstallFolder.ContentRoot(args, Directory.GetCurrentDirectory(), AppContext.BaseDirectory),
+});
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
