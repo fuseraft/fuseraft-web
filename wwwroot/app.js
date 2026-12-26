@@ -20,6 +20,66 @@ new MutationObserver(() => {
   if (followChat && main?.querySelector('.repl-transcript')) main.scrollTop = main.scrollHeight;
 }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
+// The account's colour scheme: set on the page by the server, switched here without a reload, and kept in a cookie so
+// the sign-in pages, which have no account to ask, show the same one.
+window.fuseraftScheme = (() => {
+  const cookie = s => { document.cookie = `fuseraft-scheme=${s}; path=/; max-age=31536000; samesite=lax`; };
+  const set = s => {
+    const root = document.documentElement;
+    root.dataset.scheme = s;
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
+    const add = (content, media) => {
+      const m = document.createElement('meta');
+      m.name = 'theme-color'; m.content = content;
+      if (media) m.media = media;
+      document.head.appendChild(m);
+    };
+    if (s === 'system') { add('#ffffff', '(prefers-color-scheme: light)'); add('#0a0a0a', '(prefers-color-scheme: dark)'); }
+    else add(s === 'dark' ? '#0a0a0a' : '#ffffff');
+    cookie(s);
+  };
+  // A theme sets the scheme it's built on; the cookie keeps the account's own choice for the sign-in pages.
+  if (!document.documentElement.dataset.theme) cookie(document.documentElement.dataset.scheme || 'system');
+  return { set, cookie };
+})();
+
+// Custom themes: a stylesheet of colours from the server, swapped in place, and a live preview while one is edited.
+window.fuseraftTheme = (() => {
+  const root = document.documentElement;
+  const tokens = ['bg','surface','surface2','border','border2','text','muted','faint','accent','ok','err','warn','info','purple'];
+  const bar = c => {
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
+    const m = document.createElement('meta'); m.name = 'theme-color'; m.content = c; document.head.appendChild(m);
+  };
+  // href null: back to the built-in look, in the account's scheme.
+  const apply = (href, base, barColor, scheme) => {
+    let link = document.getElementById('fuseraft-theme');
+    if (!href) {
+      link?.remove();
+      delete root.dataset.theme;
+      window.fuseraftScheme.set(scheme || 'system');
+      return;
+    }
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'fuseraft-theme'; link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    link.href = href;
+    root.dataset.theme = 'custom';
+    root.dataset.scheme = base;
+    bar(barColor);
+  };
+  const preview = (colors, base) => {
+    for (const t of tokens) root.style.removeProperty('--' + t);
+    root.style.removeProperty('color-scheme');
+    if (!colors) return;
+    for (const t of tokens) if (/^#[0-9a-f]{6}$/i.test(colors[t] || '')) root.style.setProperty('--' + t, colors[t]);
+    root.style.setProperty('color-scheme', base === 'dark' ? 'dark' : 'light');
+  };
+  return { apply, preview };
+})();
+
 // The address the browser shows, which Routes compares with the one its circuit started at.
 window.fuseraftAddress = () => location.href;
 

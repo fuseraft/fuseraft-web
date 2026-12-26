@@ -67,7 +67,7 @@ The image sets `HOME=/data`, so everything to keep is in one volume:
 | `/data/.fuseraft-web` | The [data directory](/fuseraft-web/reference/config/): accounts, keys, saved daemons, later accounts' homes and default workspaces |
 | `/data/.fuseraft` | The first account's fuseraft home |
 
-Back that volume up as described in [What to back up](/fuseraft-web/deploy/backups/).
+Back that volume up as described in [Backups](/fuseraft-web/deploy/backups/#what-to-back-up-yourself).
 
 Agents can only work on what's in the container. Bind-mount your repositories, for example
 `-v /srv/repos:/workspace`, and add `/workspace` to people's workspace roots on the Users page.
@@ -87,10 +87,12 @@ is running.
 
 The container keeps running the image it was created from. `docker restart`, a host reboot and
 `restart: unless-stopped` don't fetch a newer one, and neither does pulling `:latest` on its own:
-you upgrade by creating the container again from the new image. That's also how fixes to the bundled
-`fuseraft` CLI reach you, because each release's image bundles the CLI that was latest when it was
-built. [Releases](https://github.com/fuseraft/fuseraft-web/releases) lists what each one changes.
-To be told of new ones, watch the repository for releases on GitHub.
+you upgrade by creating the container again from the new image. Each release's image bundles the
+`fuseraft` CLI that was latest when it was built. A newer CLI can also be installed from the
+[System page](/fuseraft-web/guides/more/#cli-versions) without a new image; it's kept in the `/data`
+volume, so it survives recreating the container, until a newer image bundles a newer CLI. [Releases](https://github.com/fuseraft/fuseraft-web/releases) lists what each one changes.
+Admins are told of new ones on the [System page](/fuseraft-web/guides/more/#new-releases), with
+these steps; you can also watch the repository for releases on GitHub.
 
 ### Pin a version
 
@@ -104,7 +106,9 @@ three ways:
 | `0.17` | The newest `0.17.x` release |
 | `latest` | The newest release |
 
-To see what a container runs:
+To see what a container runs, look at the bottom of the sidebar, which shows the fuseraft-web and
+fuseraft CLI versions to everyone, or open **System** (admins only) for the commits, the CLI's path,
+the data directory and the runtime (*added in v0.24.0*). From the host:
 
 ```bash
 docker inspect fuseraft-web --format '{{.Config.Image}}'
@@ -136,7 +140,7 @@ docker exec fuseraft-web fuseraft --version
 
    Don't go on until it says `backup OK`. The archive holds the accounts, the sign-in keys and
    everyone's API keys, so keep it as private as the volume (see
-   [What to back up](/fuseraft-web/deploy/backups/)).
+   [Backups](/fuseraft-web/deploy/backups/#what-to-back-up-yourself)).
 
 4. Remove the old container and create the new one with the same options and the new tag. The
    volume, and everything in it, stays:

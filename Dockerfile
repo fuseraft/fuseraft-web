@@ -39,7 +39,7 @@ RUN case "$TARGETARCH" in amd64) rid=linux-x64 ;; arm64) rid=linux-arm64 ;; esac
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0
 ARG FUSERAFT_CLI_VERSION=1.55.2
 LABEL org.opencontainers.image.source="https://github.com/fuseraft/fuseraft-web" \
-      org.opencontainers.image.description="fuseraft in the browser, shared by a team" \
+      org.opencontainers.image.description="fuseraft Command: command your AI workforce" \
       org.opencontainers.image.licenses="MIT" \
       ai.fuseraft.cli.version="${FUSERAFT_CLI_VERSION}"
 

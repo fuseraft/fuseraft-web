@@ -1,5 +1,5 @@
 ---
-title: How fuseraft-web works
+title: How fuseraft Command works
 description: The wire protocol, relay processes, per-account homes, the trust model, and how daemons are attached.
 ---
 

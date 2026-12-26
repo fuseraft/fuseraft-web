@@ -1,4 +1,4 @@
-# fuseraft-web
+# fuseraft Command
 
 [![CI](https://github.com/fuseraft/fuseraft-web/actions/workflows/ci.yml/badge.svg)](https://github.com/fuseraft/fuseraft-web/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/fuseraft/fuseraft-web)](https://github.com/fuseraft/fuseraft-web/releases)
@@ -6,11 +6,13 @@
 
 <img src="wwwroot/fuseraft-banner.png" alt="fuseraft — model-agnostic coding agent">
 
-A web UI for [fuseraft](https://github.com/fuseraft/fuseraft-cli). Run and watch agent orchestration sessions, chat with fuseraft, and approve what agents want to do, from a browser, with an account per person.
+Command your AI workforce. Run and watch [fuseraft](https://github.com/fuseraft/fuseraft-cli) agent sessions, chat with fuseraft, run bots and crews, and approve what agents want to do, from a browser, with an account per person.
+
+The program, its container image and its settings are named `fuseraft-web`.
 
 **Documentation: [fuseraft.ai/fuseraft-web](https://fuseraft.ai/fuseraft-web/)**
 
-fuseraft-web doesn't link fuseraft's code. It runs the `fuseraft` CLI and speaks its versioned [wire protocol](https://github.com/fuseraft/fuseraft-cli/blob/main/docs/protocol.md): `--json` queries for lists, and JSONL event streams (`fuseraft run --bridge`, `fuseraft repl --vscode`) for live sessions. A fuseraft upgrade can't break its build, and a mismatched version is reported, not misread.
+fuseraft Command doesn't link fuseraft's code. It runs the `fuseraft` CLI and speaks its versioned [wire protocol](https://github.com/fuseraft/fuseraft-cli/blob/main/docs/protocol.md): `--json` queries for lists, and JSONL event streams (`fuseraft run --bridge`, `fuseraft repl --vscode`) for live sessions. A fuseraft upgrade can't break its build, and a mismatched version is reported, not misread.
 
 ---
 

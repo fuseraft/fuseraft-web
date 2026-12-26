@@ -1,6 +1,6 @@
 ---
 title: Profiles, schedule and more
-description: Model profiles, defaults, scheduled jobs, plugins, context, configs and memory.
+description: Model profiles, defaults, scheduled jobs, plugins, context, configs, memory and the System page.
 ---
 
 ## Model profiles
@@ -81,3 +81,51 @@ workspaces. Agent file tabs need fuseraft 1.35.0 or later; with an older CLI, on
 
 Browse and delete the memories your chats and agents keep. See the fuseraft
 [memory docs](/fuseraft-cli/repl/#memory).
+
+## System
+
+The bottom of the sidebar shows which fuseraft-web and fuseraft CLI this server runs, as
+`web 0.24.0 · cli 1.55.2`. Admins can click it, or **System** under Settings, to see each one's
+commit, the CLI's path and the protocol version this server speaks, how the server was installed (a
+container, a systemd service or something else), its data directory and its runtime. The CLI's
+version is checked every five minutes; **Check again** checks now. *Added in v0.24.0.*
+
+### New releases
+
+The server looks for a newer fuseraft Command release a minute after it starts and then twice a
+day, from GitHub's releases API. When there is one, admins see a dot beside the version line in the
+sidebar, and the System page names the release, links to what's new, and shows the steps to
+upgrade for the way this server was installed: a container, a systemd service or an archive. It
+never downloads or replaces itself. It sends nothing about the server but an ordinary request for
+the list. To turn the check off, set
+[`Fuseraft:Updates:Check`](/fuseraft-web/reference/config/#new-releases) to `false`. *Added in v0.24.0.*
+
+### CLI versions
+
+Admins can install another fuseraft CLI release from the System page, and every new chat, session
+and bot uses it. Chats and sessions already running keep the CLI they started with. Each release is
+checked before it runs, and isn't installed if any check fails:
+
+1. Its `SHA256SUMS` is signed with [Sigstore](https://www.sigstore.dev/) by fuseraft-cli's release
+   workflow, run for that release's tag, and the signature is in Sigstore's transparency log. This is
+   the check `cosign verify-blob` makes; see [Verifying a release](/fuseraft-web/security/#verifying-a-release).
+2. The archive for this platform matches its line in that file.
+3. The `fuseraft` in it reports that version, and answers in the protocol this server speaks.
+
+Only `fuseraft` is unpacked from the archive. Versions are kept in `cli/<version>/` in the data
+directory, and which one is in use in `cli/active.json`, so a choice survives restarts and, in the
+[container image](/fuseraft-web/deploy/container/), recreating the container.
+
+The CLI the server was installed with (`Fuseraft:Binary`; in the container image, the one it bundles)
+is the floor. Older releases aren't offered, and releases before 1.55.1 aren't either, since they
+weren't signed. If the bundled CLI becomes newer than the one in use, as after upgrading to a newer
+image, the server switches back to the bundled one at startup and records why. **Use** switches to any
+installed version or back to the bundled one, and **Remove** deletes a version that isn't in use.
+
+For a server that can't reach GitHub, **Install from files** takes the release's archive for this
+platform, `SHA256SUMS` and `SHA256SUMS.sigstore.json`, downloaded from its release page, and checks
+them the same way. `Fuseraft:Cli:ReleasesUrl` points the list at a mirror instead.
+
+Installs, refusals, switches and removals go to the [audit log](/fuseraft-web/guides/audit/) under
+`system`. To keep admins from changing the CLI, set `Fuseraft:Cli:Updates` to `false`: the server
+then runs `Fuseraft:Binary` only. *Added in v0.24.0.*

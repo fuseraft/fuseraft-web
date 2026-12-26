@@ -216,4 +216,4 @@ what's in scope.
    SIEM, and pin both in the configuration.
 8. Cap the service's CPU, memory and processes in its systemd unit.
 9. Back up the data directory and the key certificate separately (see
-   [What to back up](/fuseraft-web/deploy/backups/)).
+   [Backups](/fuseraft-web/deploy/backups/#what-to-back-up-yourself)).

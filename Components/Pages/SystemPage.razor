@@ -1,0 +1,360 @@
+@page "/system"
+@attribute [Authorize(Roles = UserClaims.AdminRole)]
+@inject SystemInfo Info
+@inject ManagedCli Managed
+@inject WebUpdates Updates
+@inject CurrentUser Current
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>System — fuseraft Command</PageTitle>
+
+<div class="page-header">
+    <h1>System</h1>
+    <p class="muted">What this server runs and where it keeps its data.</p>
+</div>
+
+<h2 class="section-title">fuseraft Command</h2>
+<div class="card" style="max-width:720px">
+    <div class="card-body">
+        <dl class="system-grid">
+            <dt>Version</dt>
+            <dd><code>@SystemInfo.WebVersion</code>@if (SystemInfo.WebCommit is { } commit) { <span class="muted"> · commit <code>@commit</code></span> }</dd>
+            <dt>Releases</dt>
+            <dd>
+                @if (!Updates.Enabled)
+                {
+                    <span class="muted">Not checked: <code>Fuseraft:Updates:Check</code> is off.</span>
+                }
+                else if (_update is null)
+                {
+                    <span class="muted">Checking…</span>
+                }
+                else if (_update.Newer)
+                {
+                    <span class="owner-pill pill-new">@_update.Latest is out</span>
+                    @if (_update.NotesUrl is { } notes) { <a href="@notes" target="_blank" rel="noopener">what's new</a> }
+                }
+                else if (_update.Latest is not null && WebUpdates.Current is not null)
+                {
+                    <span>Up to date</span><span class="muted"> · the latest is @_update.Latest</span>
+                }
+                else if (_update.Latest is not null)
+                {
+                    <span class="muted">The latest release is @_update.Latest; this build has no version to compare.</span>
+                }
+                @if (_update?.Error is { } err) { <div class="muted">@err</div> }
+                @if (_update is not null)
+                {
+                    <div class="muted small">Checked @_update.Checked.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC ·
+                        <button class="link-button" disabled="@_checking" @onclick="CheckReleases">check now</button></div>
+                }
+            </dd>
+            <dt>Program</dt>
+            <dd><code>fuseraft-web</code></dd>
+            <dt>Installed as</dt>
+            <dd>@InstallText</dd>
+            <dt>Data directory</dt>
+            <dd><code>@Info.DataDirectory</code></dd>
+            <dt>Runtime</dt>
+            <dd>@SystemInfo.Runtime</dd>
+            <dt>Running since</dt>
+            <dd>@SystemInfo.Started.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</dd>
+        </dl>
+    </div>
+</div>
+
+@if (_update is { Newer: true })
+{
+    <div class="card upgrade-card" style="max-width:720px">
+        <div class="card-body">
+            <strong>Upgrading to @_update.Latest</strong>
+            <p class="muted">fuseraft Command doesn't replace itself: upgrade it the way it was installed. First make a backup on the
+                <a href="/backups">Backups page</a> and download it, so you can go back.</p>
+            @switch (Info.Install)
+            {
+                case InstallKind.Container:
+                    <p>Recreate the container from the new image. With Compose, in the folder with your <code>compose.yaml</code>:</p>
+                    <pre class="code-block">docker compose pull
+docker compose up -d</pre>
+                    <p class="muted">A pinned tag (<code>ghcr.io/fuseraft/fuseraft-web:@SystemInfo.WebVersion</code>) changes to <code>:@_update.Latest</code> first.
+                        <a href="https://fuseraft.ai/fuseraft-web/deploy/container/#upgrading" target="_blank" rel="noopener">Upgrading a container</a></p>
+                    break;
+                case InstallKind.Service:
+                    <ol class="upgrade-steps">
+                        <li>Download the archive for this machine and its <code>SHA256SUMS</code> from the release, and check it: <code>sha256sum --check --ignore-missing SHA256SUMS</code>.</li>
+                        <li>Stop the service: <code>sudo systemctl stop fuseraft-web</code>.</li>
+                        <li>Unpack the archive over the install folder, keeping your <code>appsettings.json</code> edits.</li>
+                        <li>Start it, and check it's ready: <code>fuseraft-web healthcheck</code>.</li>
+                    </ol>
+                    <p class="muted"><a href="https://fuseraft.ai/fuseraft-web/deploy/service/#upgrading" target="_blank" rel="noopener">Upgrading a service</a></p>
+                    break;
+                default:
+                    <ol class="upgrade-steps">
+                        <li>Download the archive for this machine from the release.</li>
+                        <li>Stop this server, unpack the archive over its folder (keeping your <code>appsettings.json</code> edits), and start it again.</li>
+                    </ol>
+                    <p class="muted"><a href="https://fuseraft.ai/fuseraft-web/start/install/#a-release-archive" target="_blank" rel="noopener">Installing from an archive</a></p>
+                    break;
+            }
+            <p class="muted">Sessions and chats keep running in their relays while the server restarts; the data directory stays as it is.</p>
+        </div>
+    </div>
+}
+
+<h2 class="section-title">fuseraft CLI</h2>
+<div class="card" style="max-width:720px">
+    <div class="card-body">
+        @if (_cli is null)
+        {
+            <span class="muted">Asking the CLI…</span>
+        }
+        else if (_cli.Path is null)
+        {
+            <div class="error-banner">The fuseraft CLI isn't installed or isn't on this server's PATH. Chats, sessions and bots
+                can't run until it is: install it, or set <code>Fuseraft:Binary</code> to its path.</div>
+        }
+        else
+        {
+            <dl class="system-grid">
+                <dt>Version</dt>
+                <dd>
+                    @if (_cli.Version is { } v)
+                    {
+                        <code>@v</code>
+                        @if (_cli.Commit is { } c) { <span class="muted"> · commit <code>@c</code></span> }
+                    }
+                    else
+                    {
+                        <span class="muted">It didn't say: <code>fuseraft --version</code> printed nothing readable.</span>
+                    }
+                </dd>
+                <dt>Path</dt>
+                <dd><code>@_cli.Path</code></dd>
+                <dt>Source</dt>
+                <dd>
+                    @if (Managed.Active is { } active)
+                    {
+                        <span>Installed here from this page (<code>@active</code>)</span>
+                        @if (Managed.Bundled.Version is { } b) { <span class="muted"> · the bundled CLI is <code>@b</code></span> }
+                    }
+                    else
+                    {
+                        <span>Bundled with this install (<code>Fuseraft:Binary</code>)</span>
+                    }
+                </dd>
+                <dt>Protocol</dt>
+                <dd>This server speaks protocol version @FuseraftCli.ProtocolVersion.</dd>
+            </dl>
+        }
+        <div style="margin-top:12px">
+            <button class="btn btn-sm" @onclick="Refresh" disabled="@_refreshing">Check again</button>
+        </div>
+    </div>
+</div>
+
+<h2 class="section-title">CLI versions</h2>
+<div class="card" style="max-width:720px">
+    <div class="card-body">
+        @if (!Managed.Enabled)
+        {
+            <p class="muted">Admins can't install or switch CLI versions on this server: <code>Fuseraft:Cli:Updates</code> is off,
+                so it runs the CLI it was installed with.</p>
+        }
+        else
+        {
+            <p class="muted" style="margin-bottom:12px">Install a fuseraft CLI release here and every new chat, session and bot uses it.
+                Running ones keep the CLI they started with. Each release is checked before it's used: its Sigstore signature from
+                fuseraft-cli's release workflow, its archive's checksum, its version and its protocol. Versions older than the
+                bundled CLI aren't offered, and neither are releases before 1.55.1, which weren't signed.</p>
+            @if (_error is not null) { <div class="error-banner">@_error</div> }
+            @if (_status is not null) { <div class="info-banner">@_status</div> }
+            @if (_listError is not null) { <div class="muted" style="margin-bottom:8px">@_listError</div> }
+
+            <div class="table-wrapper">
+                <table class="data-table cli-versions">
+                    <thead><tr><th>Version</th><th>Released</th><th></th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var row in Rows())
+                        {
+                            <tr class="@(row.InUse ? "in-use" : "")">
+                                <td>
+                                    <code>@row.Label</code>
+                                    @if (row.Bundled) { <span class="owner-pill">bundled</span> }
+                                    @if (row.Newer) { <span class="owner-pill newer">newer</span> }
+                                </td>
+                                <td class="muted">@(row.Published is { } d ? d.ToString("yyyy-MM-dd") : "")</td>
+                                <td>
+                                    @if (row.NotesUrl is { } notes) { <a href="@notes" target="_blank" rel="noopener noreferrer">Release notes</a> }
+                                </td>
+                                <td class="cli-actions">
+                                    @if (row.InUse)
+                                    {
+                                        <span class="muted">In use</span>
+                                    }
+                                    else if (row.Bundled || row.Installed)
+                                    {
+                                        <button class="btn btn-sm" disabled="@_busy" @onclick="() => Switch(row.Version, row.Bundled)">Use</button>
+                                        @if (row.Installed && !row.Bundled)
+                                        {
+                                            <button class="btn btn-sm" disabled="@_busy" @onclick="() => Remove(row.Version!)">Remove</button>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="() => Install(row.Version!)">Install and use</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <details class="cli-upload">
+                <summary>Install from files</summary>
+                <p class="muted">For a server that can't reach GitHub. From the release's page, download
+                    <code>@(Managed.Rid is { } rid ? CliRelease.ArchiveName(new Version(1, 2, 3), rid).Replace("1.2.3", "<version>") : "the archive for this platform")</code>,
+                    <code>SHA256SUMS</code> and <code>SHA256SUMS.sigstore.json</code>, and pick all three. They're checked like a download.</p>
+                <InputFile OnChange="OnFilesChosen" multiple disabled="@_busy" />
+                @if (_upload.Count > 0)
+                {
+                    <ul class="muted">@foreach (var f in _upload.Values) { <li><code>@f.Name</code> (@(f.Size / 1024) KB)</li> }</ul>
+                    <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="InstallUploaded">Check and install</button>
+                }
+            </details>
+        }
+    </div>
+</div>
+
+@code {
+    private CliInfo? _cli;
+    private bool _refreshing;
+    private bool _busy;
+    private string? _error, _status, _listError;
+    private IReadOnlyList<CliRelease> _available = [];
+    private readonly Dictionary<string, IBrowserFile> _upload = [];
+    private const long MaxArchiveBytes = 512L * 1024 * 1024;
+
+    private sealed record Row(Version? Version, string Label, bool Bundled, bool Installed, bool InUse, bool Newer,
+        DateTimeOffset? Published, string? NotesUrl);
+
+    /// <summary>The bundled CLI, then every installed or offered version, newest first.</summary>
+    private IEnumerable<Row> Rows()
+    {
+        var current = Managed.Active ?? Managed.Bundled.Version;
+        var installed = Managed.Installed().ToDictionary(i => i.Version);
+        var releases = _available.ToDictionary(r => r.Version);
+        foreach (var v in installed.Keys.Union(releases.Keys).Where(v => v != Managed.Bundled.Version).OrderByDescending(v => v))
+        {
+            releases.TryGetValue(v, out var r);
+            yield return new(v, v.ToString(), false, installed.ContainsKey(v), Managed.Active == v, current is not null && v > current,
+                r?.Published, r?.NotesUrl);
+        }
+        var bundled = Managed.Bundled.Version;
+        releases.TryGetValue(bundled ?? new Version(), out var br);
+        yield return new(bundled, bundled?.ToString() ?? "unknown", true, false, Managed.Active is null, false, br?.Published, br?.NotesUrl);
+    }
+
+    private string InstallText => Info.Install switch
+    {
+        InstallKind.Container => "A container",
+        InstallKind.Service   => "A systemd service",
+        _                     => "A process started by hand or by another service manager",
+    };
+
+    private WebUpdateStatus? _update;
+    private bool _checking;
+
+    private async Task CheckReleases()
+    {
+        _checking = true;
+        try { _update = await Updates.CheckAsync(force: true); }
+        finally { _checking = false; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _cli = await Info.CliAsync();
+        _update = Updates.Last;
+        if (RendererInfo.IsInteractive && Updates.Enabled && _update is null)
+            _ = InvokeAsync(async () => { _update = await Updates.CheckAsync(); StateHasChanged(); });
+        if (!RendererInfo.IsInteractive || !Managed.Enabled) return;
+        Managed.Changed += OnManagedChanged;
+        try { _available = await Managed.AvailableAsync(); }
+        catch (CliUpdateException ex) { _listError = ex.Message + " Installed versions are still listed."; }
+    }
+
+    // Another admin installed or switched: show it here too.
+    private void OnManagedChanged() => InvokeAsync(async () => { _cli = await Info.CliAsync(); StateHasChanged(); });
+
+    public void Dispose() => Managed.Changed -= OnManagedChanged;
+
+    private async Task Run(Func<IProgress<string>, Task> work, string done)
+    {
+        _busy = true; _error = null; _status = null;
+        var progress = new Progress<string>(m => InvokeAsync(() => { _status = m; StateHasChanged(); }));
+        try
+        {
+            await work(progress);
+            _cli = await Info.CliAsync(refresh: true);
+            _status = done;
+        }
+        catch (CliUpdateException ex) { _error = ex.Message; _status = null; }
+        finally { _busy = false; }
+    }
+
+    private Task Install(Version v) => Run(p => Managed.InstallAsync(v, Current.Actor, p),
+        $"fuseraft {v} is installed and in use. New chats, sessions and bots use it.");
+
+    private async Task Switch(Version? v, bool bundled)
+    {
+        var label = bundled ? $"the bundled CLI ({v})" : $"fuseraft {v}";
+        if (!await JS.InvokeAsync<bool>("confirm", $"Use {label} for every new chat, session and bot? Running ones keep the CLI they started with.")) return;
+        await Run(_ => { Managed.Use(bundled ? null : v, Current.Actor); return Task.CompletedTask; }, $"Now using {label}.");
+    }
+
+    private async Task Remove(Version v)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Remove fuseraft {v} from this server?")) return;
+        await Run(_ => { Managed.Remove(v, Current.Actor); return Task.CompletedTask; }, $"Removed fuseraft {v}.");
+    }
+
+    private void OnFilesChosen(InputFileChangeEventArgs e)
+    {
+        _upload.Clear();
+        _error = null;
+        foreach (var f in e.GetMultipleFiles(3))
+            _upload[f.Name switch
+            {
+                "SHA256SUMS" => "sums",
+                "SHA256SUMS.sigstore.json" => "bundle",
+                _ => "archive",
+            }] = f;
+    }
+
+    private Task InstallUploaded()
+    {
+        if (!_upload.TryGetValue("archive", out var archive) || !_upload.TryGetValue("sums", out var sums) || !_upload.TryGetValue("bundle", out var bundle))
+        {
+            _error = "Pick all three files: the archive, SHA256SUMS and SHA256SUMS.sigstore.json.";
+            return Task.CompletedTask;
+        }
+        return Run(async p =>
+        {
+            p.Report($"Receiving {archive.Name}…");
+            await using var a = archive.OpenReadStream(MaxArchiveBytes);
+            await using var s = sums.OpenReadStream(1024 * 1024);
+            await using var b = bundle.OpenReadStream(1024 * 1024);
+            await Managed.InstallUploadedAsync(archive.Name, a, s, b, Current.Actor, p);
+            _upload.Clear();
+        }, "The uploaded release is installed and in use.");
+    }
+
+    private async Task Refresh()
+    {
+        _refreshing = true;
+        try { _cli = await Info.CliAsync(refresh: true); }
+        finally { _refreshing = false; }
+    }
+}

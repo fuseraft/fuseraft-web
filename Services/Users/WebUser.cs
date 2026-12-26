@@ -37,6 +37,15 @@ public sealed class WebUser
 
     public ScheduleAlert AlertFor(string job) => ScheduleAlerts.GetValueOrDefault(job);
 
+    /// <summary>Light, dark, or the system's choice: one of <see cref="ColorSchemes.All"/>.</summary>
+    public string ColorScheme { get; set; } = ColorSchemes.System;
+
+    /// <summary>The theme this account picked; null follows the server's default, <c>none</c> is the built-in look.</summary>
+    public string? ThemeId { get; set; }
+
+    /// <summary>May make, import and share themes. Admins always may.</summary>
+    public bool CanMakeThemes { get; set; }
+
     public string Label => string.IsNullOrWhiteSpace(DisplayName) ? UserName : DisplayName;
 
     /// <summary>Whether this user may see and act on something <paramref name="ownerId"/> owns; null owners are admin-only.</summary>
@@ -78,3 +87,20 @@ public sealed class TwoStep
 
 /// <summary>An OIDC identity linked to a <see cref="WebUser"/>, matched on issuer and subject.</summary>
 public sealed record ExternalLogin(string Issuer, string Subject, string? Email);
+
+/// <summary>The colour schemes an account can pick, kept on the account and mirrored in a cookie for the sign-in pages.</summary>
+public static class ColorSchemes
+{
+    public const string System = "system";
+    public const string Light  = "light";
+    public const string Dark   = "dark";
+    public const string Cookie = "fuseraft-scheme";
+
+    public static readonly string[] All = [System, Light, Dark];
+
+    /// <summary><paramref name="value"/> when it's a known scheme, else <see cref="System"/>.</summary>
+    public static string Normalize(string? value) => value is Light or Dark ? value : System;
+
+    /// <summary>The scheme after <paramref name="current"/>, for a button that steps through them.</summary>
+    public static string Next(string? current) => Normalize(current) switch { System => Light, Light => Dark, _ => System };
+}

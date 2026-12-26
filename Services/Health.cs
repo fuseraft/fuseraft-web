@@ -56,8 +56,8 @@ public static class Health
     {
         public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
         {
-            if (Find(cli.Value.Binary) is not null) return Task.FromResult(HealthCheckResult.Healthy());
-            log.LogError("Readiness: the fuseraft CLI '{Binary}' isn't installed or isn't on PATH (Fuseraft:Binary).", cli.Value.Binary);
+            if (Find(cli.Value.Effective) is not null) return Task.FromResult(HealthCheckResult.Healthy());
+            log.LogError("Readiness: the fuseraft CLI '{Binary}' isn't installed or isn't on PATH (Fuseraft:Binary).", cli.Value.Effective);
             return Task.FromResult(HealthCheckResult.Unhealthy());
         }
     }

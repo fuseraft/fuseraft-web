@@ -18,7 +18,7 @@ secrets in the environment rather than the file.
 | `Fuseraft:RunCrews` | `true` | Run every [shared crew](/fuseraft-web/guides/crews/)'s bot triggers once a minute |
 | `Fuseraft:CrewTickMinutes` | `120` | The longest one crew's triggers may run before they're stopped |
 | `Fuseraft:UnsandboxedCrews` | `false` | Run shared crews' bots with the sandbox off. They get none of the server's environment but can read what its account can. See [Where a crew runs](/fuseraft-web/guides/crews/#where-a-crew-runs) |
-| `Fuseraft:KeyCertificate` | | A `.pfx` with an RSA key that encrypts the data-protection keys. See [What to back up](/fuseraft-web/deploy/backups/) |
+| `Fuseraft:KeyCertificate` | | A `.pfx` with an RSA key that encrypts the data-protection keys. See [Backups](/fuseraft-web/deploy/backups/#what-to-back-up-yourself) |
 | `Fuseraft:Telemetry:OtlpEndpoint` | | Send [metrics](/fuseraft-web/deploy/monitoring/#metrics) over OTLP to this collector. The standard `OTEL_EXPORTER_OTLP_ENDPOINT` does the same. Added in v0.23.1 |
 | `Fuseraft:PublicUrl` | | The address people reach the server at, such as `https://fuseraft.example.com`, for links in emails and webhooks |
 | `Fuseraft:Audit:RecordAddresses` | `true` | Record the address each sign-in and change came from in the [audit log](/fuseraft-web/guides/audit/). They help an investigation, but they're personal data |
@@ -35,6 +35,34 @@ secrets in the environment rather than the file.
 Admins can change the `Fuseraft:Audit:*` settings other than `Directory` and `GroupReadable` on the
 Audit page, with no restart. One set here wins and can't be changed there; see
 [Settings](/fuseraft-web/guides/audit/#settings).
+
+## CLI versions
+
+Added in v0.24.0. See [CLI versions](/fuseraft-web/guides/more/#cli-versions).
+
+| Key | Default | |
+|---|---|---|
+| `Fuseraft:Cli:Updates` | `true` | Let admins install, switch and remove fuseraft CLI versions on the System page. Off, the server runs `Fuseraft:Binary` only |
+| `Fuseraft:Cli:ReleasesUrl` | GitHub's releases API for fuseraft-cli | Where releases are listed and downloaded from, such as a mirror. Signatures are still checked against fuseraft-cli's release workflow |
+| `Fuseraft:Cli:TrustedRoot` | built in | A Sigstore `trusted_root.json` to check signatures against, if Sigstore's keys change before this server is upgraded |
+
+## New releases
+
+Added in v0.24.0. See [New releases](/fuseraft-web/guides/more/#new-releases).
+
+| Key | Default | |
+|---|---|---|
+| `Fuseraft:Updates:Check` | `true` | Look for newer fuseraft Command releases twice a day and tell admins. It never upgrades the server |
+| `Fuseraft:Updates:ReleasesUrl` | GitHub's releases API for fuseraft-web | Where releases are listed, such as a mirror |
+
+## Backups
+
+Added in v0.24.0. See [Backups](/fuseraft-web/deploy/backups/#backups-from-the-backups-page).
+
+| Key | Default | |
+|---|---|---|
+| `Fuseraft:Backups:Directory` | `backups` in the data directory | Where backups made on the Backups page are written, such as another disk or a mounted share |
+| `FUSERAFT_WEB_BACKUP_PASSPHRASE` (environment) | none | The passphrase scheduled backups are encrypted with, instead of one saved on the Backups page |
 
 ## Accounts
 

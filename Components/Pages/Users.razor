@@ -8,7 +8,7 @@
 @inject fuseraft.Web.Services.Sandbox.Sandbox Sandbox
 @inject NavigationManager Nav
 
-<PageTitle>Users — Fuseraft</PageTitle>
+<PageTitle>Users — fuseraft Command</PageTitle>
 
 <div class="page-header">
     <h1>Users</h1>
@@ -56,7 +56,7 @@
                             </div>
                         }
                     </td>
-                    <td>@(u.IsAdmin ? "admin" : "user")</td>
+                    <td>@(u.IsAdmin ? "admin" : "user")@if (!u.IsAdmin && u.CanMakeThemes) { <span class="owner-pill" title="Can make themes">themes</span> }</td>
                     <td class="muted">
                         @(u.PasswordHash is null ? "" : "password")
                         @(u.Logins.Count > 0 ? $"{(u.PasswordHash is null ? "" : " + ")}sign-on" : "")
@@ -117,6 +117,11 @@
                                 <button class="btn btn-sm" title="For someone who lost their phone and their recovery codes" @onclick="() => _resetTwoStepId = u.Id">Reset two-step</button>
                             }
                             <button class="btn btn-sm" @onclick="() => Run(() => Store.Update(u.Id, x => x.IsAdmin = !x.IsAdmin, Current.Actor))">@(u.IsAdmin ? "Make user" : "Make admin")</button>
+                            @if (!u.IsAdmin)
+                            {
+                                <button class="btn btn-sm" title="Make, import and share themes; admins always can"
+                                        @onclick="() => Run(() => Store.Update(u.Id, x => x.CanMakeThemes = !x.CanMakeThemes, Current.Actor))">@(u.CanMakeThemes ? "Stop themes" : "Allow themes")</button>
+                            }
                             @if (u.Id != Current.User.Id)
                             {
                                 <button class="btn btn-sm" @onclick="() => Run(() => Store.Update(u.Id, x => x.Disabled = !x.Disabled, Current.Actor, signOut: !u.Disabled))">@(u.Disabled ? "Enable" : "Disable")</button>

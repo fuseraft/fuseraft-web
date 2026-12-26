@@ -1,0 +1,348 @@
+@page "/backups"
+@attribute [Authorize(Roles = UserClaims.AdminRole)]
+@inject ConfigTransfer Transfer
+@inject CurrentUser Current
+@inject IJSRuntime JS
+@inject BackupService Store
+@inject SystemInfo Info
+@inject IHostApplicationLifetime Lifetime
+@inject ServerAudit Audit
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Backups — fuseraft Command</PageTitle>
+
+<div class="page-header">
+    <h1>Backups</h1>
+    <p class="muted">Back up this server, restore it, or move it to another.</p>
+</div>
+
+@if (Store.Pending() is { } pending)
+{
+    <div class="card restore-pending" style="max-width:720px">
+        <div class="card-body">
+            <strong>A restore is ready.</strong>
+            <p>The backup made @pending.Created.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC by @(pending.CreatedBy ?? "someone")
+                (@pending.Accounts account@(pending.Accounts == 1 ? "" : "s"), @pending.Files files) replaces this server's data the next time it starts.
+                Everyone is signed out, and anything changed since that backup is lost; what it replaces is kept in the data directory.</p>
+            @if (_restartNote is not null) { <div class="info-banner">@_restartNote</div> }
+            <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="Restart">Restart now</button>
+            <button class="btn btn-sm" disabled="@_busy" @onclick="CancelRestore">Cancel the restore</button>
+            <div class="form-hint">@RestartHint</div>
+        </div>
+    </div>
+}
+
+<h2 class="section-title">Full backups</h2>
+<div class="card" style="max-width:720px">
+    <div class="card-body">
+        <p class="muted" style="margin-bottom:12px">Everything this server keeps: accounts and their sign-in keys, the audit log, daemons, crews, and every
+            account's fuseraft home with its sessions, chats, memory and model profiles. Encrypted with a passphrase you choose:
+            without it the backup can't be restored, so keep it somewhere safe. Saved in <code>@Store.Folder</code>.
+            Installed CLI versions aren't included, and neither are keys kept in an OS keychain.</p>
+        @if (_backupError is not null) { <div class="error-banner">@_backupError</div> }
+        @if (_backupStatus is not null) { <div class="info-banner">@_backupStatus</div> }
+
+        <div class="backup-form">
+            <input class="input" type="password" placeholder="Passphrase (12 characters or more)" autocomplete="new-password" @bind="_pass" disabled="@_busy" />
+            <input class="input" type="password" placeholder="Passphrase again" autocomplete="new-password" @bind="_pass2" disabled="@_busy" />
+            <label class="checkbox"><input type="checkbox" @bind="_workspaces" disabled="@_busy" /> Include workspaces (accounts' default project folders)</label>
+            <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="Create">Make a backup now</button>
+        </div>
+
+        @if (_files.Count > 0)
+        {
+            <div class="table-wrapper" style="margin-top:16px">
+                <table class="data-table">
+                    <thead><tr><th>Backup</th><th>Made</th><th>Size</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var f in _files)
+                        {
+                            <tr>
+                                <td><code>@f.Name</code>@if (f.Scheduled) { <span class="owner-pill">scheduled</span> }</td>
+                                <td class="muted nowrap">@f.Created.ToString("yyyy-MM-dd HH:mm") UTC</td>
+                                <td class="muted nowrap">@Size(f.Size)</td>
+                                <td class="cli-actions">
+                                    <a class="btn btn-sm" href="backups/files/@f.Name" download data-enhance-nav="false">Download</a>
+                                    <button class="btn btn-sm" disabled="@_busy" @onclick="() => _restoring = f.Name">Restore</button>
+                                    <button class="btn btn-sm" disabled="@_busy" @onclick="() => Delete(f.Name)">Delete</button>
+                                </td>
+                            </tr>
+                            @if (_restoring == f.Name)
+                            {
+                                <tr>
+                                    <td colspan="4">
+                                        <div class="backup-form">
+                                            <input class="input" type="password" placeholder="This backup's passphrase" autocomplete="off" @bind="_restorePass" disabled="@_busy" />
+                                            <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="() => Stage(f.Name)">Check and get ready to restore</button>
+                                            <button class="btn btn-sm" disabled="@_busy" @onclick="() => { _restoring = null; _restorePass = null; }">Cancel</button>
+                                        </div>
+                                        <div class="form-hint">Nothing changes until the server restarts.</div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <details class="cli-upload">
+            <summary>Restore a backup from another server</summary>
+            <p class="muted">Upload a <code>@BackupService.Extension</code> file; it's added to the list above, where you restore it.</p>
+            <InputFile OnChange="Upload" accept="@BackupService.Extension" disabled="@_busy" />
+        </details>
+    </div>
+</div>
+
+<h2 class="section-title">Scheduled backups</h2>
+<div class="card" style="max-width:720px">
+    <div class="card-body">
+        @if (_scheduleError is not null) { <div class="error-banner">@_scheduleError</div> }
+        @if (_scheduleStatus is not null) { <div class="info-banner">@_scheduleStatus</div> }
+        <div class="backup-form">
+            <label class="checkbox"><input type="checkbox" @bind="_schedule.Enabled" /> Make backups on a schedule</label>
+            <div class="backup-row">
+                <select class="input" @bind="_schedule.Frequency">
+                    <option value="@BackupFrequency.Daily">Every day</option>
+                    <option value="@BackupFrequency.Weekly">Every week</option>
+                </select>
+                @if (_schedule.Frequency == BackupFrequency.Weekly)
+                {
+                    <select class="input" @bind="_schedule.Day">
+                        @foreach (var d in Enum.GetValues<DayOfWeek>()) { <option value="@d">on @d</option> }
+                    </select>
+                }
+                <select class="input" @bind="_schedule.Hour">
+                    @for (var h = 0; h < 24; h++) { var hour = h; <option value="@hour">at @hour.ToString("00"):00 UTC</option> }
+                </select>
+            </div>
+            <label class="backup-row">Keep the newest <input class="input input-narrow" type="number" min="1" max="365" @bind="_schedule.Keep" /> scheduled backups</label>
+            <label class="checkbox"><input type="checkbox" @bind="_schedule.IncludeWorkspaces" /> Include workspaces</label>
+            @if (BackupService.PassphraseFromEnvironment)
+            {
+                <div class="form-hint">Scheduled backups are encrypted with the passphrase in <code>@BackupOptions.PassphraseVariable</code>.</div>
+            }
+            else
+            {
+                <input class="input" type="password" autocomplete="new-password" @bind="_schedulePass"
+                       placeholder="@(_schedule.ProtectedPassphrase is null ? "Passphrase for scheduled backups" : "Passphrase is set; type a new one to change it")" />
+                <div class="form-hint">Saved encrypted with this server's keys, so it can make backups unattended. To keep it off this server, set
+                    <code>@BackupOptions.PassphraseVariable</code> instead.</div>
+            }
+            <div><button class="btn btn-sm btn-primary" @onclick="SaveSchedule">Save schedule</button></div>
+            @if (_schedule.LastRun is { } last)
+            {
+                <div class="form-hint">Last ran @last.ToString("yyyy-MM-dd HH:mm") UTC@(_schedule.LastError is { } err ? $": {err}" : ", and worked.")</div>
+            }
+        </div>
+    </div>
+</div>
+
+<h2 class="section-title">Configuration</h2>
+<div class="card" style="max-width:720px">
+    <div class="card-body">
+        <p class="muted" style="margin-bottom:12px">MCP servers, the audit settings an admin can change, and the CLI version in use, as a
+            JSON file. It holds no accounts and no secrets: MCP servers' tokens stay here. Importing adds and changes by name and
+            never deletes; you see every change before it's made.</p>
+        @if (_error is not null) { <div class="error-banner">@_error</div> }
+        @if (_status is not null) { <div class="info-banner">@_status</div> }
+
+        <div class="form-group">
+            <button class="btn btn-sm" @onclick="Export">Export configuration</button>
+        </div>
+
+        <div class="form-group">
+            <div class="form-label">Import a configuration</div>
+            <InputFile OnChange="OnFileChosen" accept=".json,application/json" />
+        </div>
+
+        @if (_plan is not null && _doc is not null)
+        {
+            <div class="config-plan">
+                <div class="muted" style="margin-bottom:8px">From <code>@_fileName</code>: exported
+                    @_doc.ExportedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC by @(_doc.ExportedBy ?? "someone")
+                    @if (_doc.WebVersion is { } v) { <span>on fuseraft Command @v</span> }.</div>
+                @if (_plan.Count == 0)
+                {
+                    <p>This server is already set up this way.</p>
+                }
+                else
+                {
+                    <ul class="config-changes">
+                        @foreach (var c in _plan)
+                        {
+                            <li class="@(c.Applies ? "" : "skipped")">
+                                <span class="owner-pill">@c.Area</span> @c.What
+                                @if (!c.Applies) { <span class="muted"> (won't change)</span> }
+                                @if (c.Note is { } note) { <div class="form-hint">@note</div> }
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (_applied)
+                {
+                    <button class="btn btn-sm" @onclick="Clear">Done</button>
+                }
+                else
+                {
+                    <button class="btn btn-sm btn-primary" disabled="@(!_plan.Any(c => c.Applies))" @onclick="Import">Make these changes</button>
+                    <button class="btn btn-sm" @onclick="Clear">Cancel</button>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool _busy, _workspaces;
+    private string? _pass, _pass2, _restorePass, _restoring, _schedulePass, _restartNote;
+    private string? _backupError, _backupStatus, _scheduleError, _scheduleStatus;
+    private IReadOnlyList<BackupFile> _files = [];
+    private BackupSchedule _schedule = new();
+    private const long MaxUploadBytes = 20L * 1024 * 1024 * 1024;
+
+    protected override void OnInitialized()
+    {
+        _files = Store.List();
+        _schedule = Store.Schedule();
+        if (RendererInfo.IsInteractive) Store.Changed += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(() => { _files = Store.List(); StateHasChanged(); });
+
+    public void Dispose() => Store.Changed -= OnChanged;
+
+    private static string Size(long bytes) =>
+        bytes >= 1024L * 1024 * 1024 ? $"{bytes / (1024.0 * 1024 * 1024):0.##} GB"
+        : bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.#} MB"
+        : $"{bytes / 1024.0:0.#} KB";
+
+    private string RestartHint => Info.Install switch
+    {
+        InstallKind.Container => "The container's restart policy starts it again.",
+        InstallKind.Service   => "systemd starts it again, if its unit restarts it (Restart=always or on-failure).",
+        _                     => "This server wasn't started by a service manager, so start it again yourself after it stops.",
+    };
+
+    private async Task Busy(Func<Task> work, Action<string> fail)
+    {
+        _busy = true;
+        try { await work(); }
+        catch (BackupException ex) { fail(ex.Message); }
+        finally { _busy = false; }
+    }
+
+    private Task Create()
+    {
+        _backupError = null; _backupStatus = null;
+        if (_pass != _pass2) { _backupError = "The passphrases don't match."; return Task.CompletedTask; }
+        _backupStatus = "Making the backup…";
+        return Busy(async () =>
+        {
+            var made = await Store.CreateAsync(_pass ?? "", _workspaces, Current.Actor);
+            _pass = _pass2 = null;
+            _backupStatus = $"Made {made.Name} ({Size(made.Size)}). Download it to keep a copy off this server.";
+            _files = Store.List();
+        }, m => { _backupError = m; _backupStatus = null; });
+    }
+
+    private async Task Delete(string name)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Delete {name}? It can't be brought back.")) return;
+        _backupError = null;
+        await Busy(() => { Store.Delete(name, Current.Actor); _files = Store.List(); return Task.CompletedTask; }, m => _backupError = m);
+    }
+
+    private Task Stage(string name)
+    {
+        _backupError = null;
+        _backupStatus = "Checking the backup…";
+        return Busy(async () =>
+        {
+            await Store.StageRestoreAsync(name, _restorePass ?? "", Current.Actor);
+            _restoring = null; _restorePass = null; _backupStatus = null;
+        }, m => { _backupError = m; _backupStatus = null; });
+    }
+
+    private void CancelRestore()
+    {
+        Store.CancelRestore(Current.Actor);
+        _restartNote = null;
+    }
+
+    private async Task Restart()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Stop the server now so it restarts with the backup? Running chats and sessions keep going in their relays; everyone is signed out.")) return;
+        Audit.Record(AuditEvents.System, AuditEvents.ServerRestarted, Current.Actor, "server", "to restore a backup");
+        _restartNote = "Stopping… This page reconnects once the server is back; then sign in again.";
+        _ = Task.Delay(TimeSpan.FromSeconds(1)).ContinueWith(_ => Lifetime.StopApplication());
+    }
+
+    private Task Upload(InputFileChangeEventArgs e)
+    {
+        _backupError = null;
+        _backupStatus = $"Receiving {e.File.Name}…";
+        return Busy(async () =>
+        {
+            await using var stream = e.File.OpenReadStream(MaxUploadBytes);
+            var saved = await Store.SaveUploadAsync(stream, MaxUploadBytes, Current.Actor);
+            _files = Store.List();
+            _backupStatus = $"Uploaded as {saved.Name}. Restore it from the list.";
+        }, m => { _backupError = m; _backupStatus = null; });
+    }
+
+    private void SaveSchedule()
+    {
+        _scheduleError = null; _scheduleStatus = null;
+        try
+        {
+            Store.SaveSchedule(_schedule, _schedulePass, Current.Actor);
+            _schedulePass = null;
+            _schedule = Store.Schedule();
+            _scheduleStatus = _schedule.Enabled ? "Saved. Backups are made on this schedule." : "Saved. Scheduled backups are off.";
+        }
+        catch (BackupException ex) { _scheduleError = ex.Message; }
+    }
+
+    private string? _error, _status, _fileName;
+    private ConfigDocument? _doc;
+    private IReadOnlyList<ConfigChange>? _plan;
+    private bool _applied;
+
+    private async Task Export()
+    {
+        _error = null;
+        var json = Transfer.Export(Current.Actor);
+        await JS.InvokeVoidAsync("fuseraftChat.download", $"fuseraft-command-config-{DateTime.UtcNow:yyyy-MM-dd}.json", json);
+        _status = "Exported. The file holds no tokens or accounts.";
+    }
+
+    private async Task OnFileChosen(InputFileChangeEventArgs e)
+    {
+        Clear();
+        try
+        {
+            if (e.File.Size > ConfigTransfer.MaxBytes) throw new ConfigImportException("That file is too large to be a configuration.");
+            using var reader = new StreamReader(e.File.OpenReadStream(ConfigTransfer.MaxBytes));
+            _doc = ConfigTransfer.Read(await reader.ReadToEndAsync());
+            _fileName = e.File.Name;
+            _plan = Transfer.Plan(_doc);
+        }
+        catch (ConfigImportException ex) { _error = ex.Message; }
+    }
+
+    private void Import()
+    {
+        if (_doc is null) return;
+        _plan = Transfer.Import(_doc, Current.Actor);
+        _applied = true;
+        var made = _plan.Count(c => c.Applies);
+        _status = made == 0 ? "Nothing changed." : $"Made {made} change{(made == 1 ? "" : "s")}.";
+    }
+
+    private void Clear()
+    {
+        _doc = null; _plan = null; _applied = false; _error = null; _status = null; _fileName = null;
+    }
+}

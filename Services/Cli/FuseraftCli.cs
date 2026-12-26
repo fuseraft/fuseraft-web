@@ -10,6 +10,25 @@ public sealed class FuseraftCliOptions
 {
     /// <summary>The fuseraft executable: a path, or a name resolved on PATH.</summary>
     public string Binary { get; set; } = "fuseraft";
+
+    /// <summary>A CLI an admin installed from the System page, which runs instead of <see cref="Binary"/>; set by <see cref="ManagedCli"/>.</summary>
+    internal string? Managed { get; set; }
+
+    /// <summary>The executable every command runs: the managed CLI when one is in use, else <see cref="Binary"/>.</summary>
+    public string Effective => Managed ?? Binary;
+}
+
+/// <summary><c>Fuseraft:Cli</c>: whether admins can install fuseraft CLI releases from the System page, and from where.</summary>
+public sealed class CliUpdateOptions
+{
+    /// <summary>Let admins install, switch and remove CLI versions. Turn it off to run only the CLI the install came with.</summary>
+    public bool Updates { get; set; } = true;
+
+    /// <summary>The GitHub releases API listing fuseraft CLI releases; a mirror can serve the same files.</summary>
+    public string ReleasesUrl { get; set; } = "https://api.github.com/repos/fuseraft/fuseraft-cli/releases?per_page=30";
+
+    /// <summary>A Sigstore <c>trusted_root.json</c> to check signatures against instead of the built-in one.</summary>
+    public string? TrustedRoot { get; set; }
 }
 
 public sealed class FuseraftCliException(string message) : Exception(message);
@@ -40,7 +59,7 @@ public class FuseraftCli(IOptions<FuseraftCliOptions> options, IOptions<WebOptio
 
     internal static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    private string Binary => Health.Find(options.Value.Binary) ?? options.Value.Binary;
+    private string Binary => Health.Find(options.Value.Effective) ?? options.Value.Effective;
 
     /// <summary>The <c>FUSERAFT_HOME</c> every command runs against; null means fuseraft's own default.</summary>
     public string? Home { get; private init; }

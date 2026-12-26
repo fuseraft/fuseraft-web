@@ -15,6 +15,7 @@ The server records sign-ins and what people change in `audit.jsonl`, in the data
 - settings on the Defaults page, model profiles, scheduled jobs, MCP servers and webhooks
 - [daemons](/fuseraft-web/guides/daemons/) added, removed, connected or disconnected, and who may use them
 - changes to [shared crews](/fuseraft-web/guides/crews/#who-changed-what)
+- [fuseraft CLI versions](/fuseraft-web/guides/more/#cli-versions) installed, refused, switched to or removed, [configuration](/fuseraft-web/deploy/backups/#exporting-the-configuration) exported or imported, [backups](/fuseraft-web/deploy/backups/#backups-from-the-backups-page) made, deleted, downloaded or uploaded, schedule changes, restores and restarts, under `system`
 
 Each line names who did it, how (`web`, `password`, `oidc`, or `cli` for the `users` and `invites`
 commands, which record the OS account that ran them), and the address it came from. Turn addresses off
@@ -280,4 +281,4 @@ stolen admin password can't quietly stop the copies kept off the server.
 | `Fuseraft:Audit:CheckpointEmailMinutes` | `1440` | How often they're emailed |
 | `Fuseraft:Audit:Forward` | | `stdout` to print every line there |
 
-Back up the log's files with the data directory; see [What to back up](/fuseraft-web/deploy/backups/).
+Back up the log's files with the data directory; see [Backups](/fuseraft-web/deploy/backups/#what-to-back-up-yourself).

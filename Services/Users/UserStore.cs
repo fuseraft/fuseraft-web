@@ -68,6 +68,9 @@ public sealed partial class UserStore
         known.WorkspaceRoots = fresh.WorkspaceRoots;
         known.SecurityStamp  = fresh.SecurityStamp;
         known.TwoStep        = fresh.TwoStep;
+        known.ColorScheme    = fresh.ColorScheme;
+        known.ThemeId        = fresh.ThemeId;
+        known.CanMakeThemes  = fresh.CanMakeThemes;
         known.Logins.Clear();
         known.Logins.AddRange(fresh.Logins);
         return known;
@@ -228,11 +231,11 @@ public sealed partial class UserStore
 
     /// <summary>What the audit log records about an account; preferences such as email choices aren't in it.</summary>
     private sealed record Facts(string UserName, string? DisplayName, bool IsAdmin, bool Disabled, string? PasswordHash,
-        IReadOnlyList<ExternalLogin> Logins, string Home, IReadOnlyList<string> Roots, string? Email, string? TwoStepSecret)
+        IReadOnlyList<ExternalLogin> Logins, string Home, IReadOnlyList<string> Roots, string? Email, string? TwoStepSecret, bool CanMakeThemes)
     {
         public static Facts Of(WebUser u) =>
             new(u.UserName, u.DisplayName, u.IsAdmin, u.Disabled, u.PasswordHash, [.. u.Logins], u.Home, [.. u.WorkspaceRoots], u.Email,
-                u.TwoStep?.Secret);
+                u.TwoStep?.Secret, u.CanMakeThemes);
 
         public static IEnumerable<(string Event, string? Detail)> Changes(Facts a, Facts b)
         {
@@ -247,6 +250,7 @@ public sealed partial class UserStore
             if (a.Email != b.Email) yield return (AuditEvents.EmailChanged, b.Email is null ? "removed" : $"to {b.Email}");
             if (!a.Roots.SequenceEqual(b.Roots)) yield return (AuditEvents.WorkspaceRootsChanged, string.Join(", ", b.Roots));
             if (a.Home != b.Home) yield return (AuditEvents.HomeChanged, b.Home);
+            if (a.CanMakeThemes != b.CanMakeThemes) yield return (b.CanMakeThemes ? AuditEvents.ThemesAllowed : AuditEvents.ThemesDisallowed, null);
             if (a.TwoStepSecret != b.TwoStepSecret)
                 yield return b.TwoStepSecret is null ? (AuditEvents.TwoStepRemoved, null)
                     : (AuditEvents.TwoStepEnabled, a.TwoStepSecret is null ? null : "with a new authenticator");

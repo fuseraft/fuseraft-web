@@ -3,14 +3,17 @@
 @inject DaemonService Daemons
 @inject fuseraft.Web.Services.Crews.CrewStore CrewStore
 @inject NavigationManager Nav
+@inject SystemInfo Sys
+@inject WebUpdates Updates
+@inject ManagedCli Managed
 
 @* On a phone the sidebar is a drawer, opened from this bar. *@
 <header class="topbar">
     <button class="topbar-menu" @onclick="() => _open = true" aria-label="Open navigation">
         <Icon Name="menu" />
     </button>
-    <img src="fuseraft.svg" class="logo-icon" alt="" />
-    <span class="logo-text">fuseraft</span>
+    <img src="icon.svg" class="logo-icon" alt="" />
+    <span class="logo-text">fuseraft <span class="logo-product">Command</span></span>
     @if (_pendingCount > 0)
     {
         <a href="/hitl" class="nav-badge topbar-badge" title="Pending approvals">@_pendingCount</a>
@@ -21,8 +24,8 @@
 
 <nav class="sidenav @(_open ? "open" : "")">
     <div class="nav-logo">
-        <img src="fuseraft.svg" class="logo-icon" alt="fuseraft" />
-        <span class="logo-text">fuseraft</span>
+        <img src="icon.svg" class="logo-icon" alt="" />
+        <span class="logo-text">fuseraft <span class="logo-product">Command</span></span>
         <button class="nav-close" @onclick="() => _open = false" aria-label="Close navigation">
             <Icon Name="close" />
         </button>
@@ -99,6 +102,9 @@
         <NavLink href="/webhooks" class="nav-item">
             <Icon Name="webhooks" /><span>Webhooks</span>
         </NavLink>
+        <NavLink href="/themes" class="nav-item">
+            <Icon Name="palette" /><span>Themes</span>
+        </NavLink>
         @if (Current.User.IsAdmin)
         {
             <NavLink href="/users" class="nav-item">
@@ -107,32 +113,70 @@
             <NavLink href="/audit" class="nav-item">
                 <Icon Name="audit" /><span>Audit</span>
             </NavLink>
+            <NavLink href="/system" class="nav-item">
+                <Icon Name="system" /><span>System</span>
+            </NavLink>
+            <NavLink href="/backups" class="nav-item">
+                <Icon Name="backups" /><span>Backups</span>
+            </NavLink>
         }
     </div>
 
     <div class="nav-user">
         <a href="/account" title="Your account">@Current.User.Label</a>
+        <SchemeSwitch Compact="true" />
         <form method="post" action="account/logout" data-enhance="false">
             <AntiforgeryToken />
             <button class="btn btn-sm" type="submit">Sign out</button>
         </form>
+    </div>
+    <div class="nav-version" title="The versions of fuseraft Command (fuseraft-web) and the fuseraft CLI this server runs">
+        @if (Current.User.IsAdmin)
+        {
+            <a href="/system">@VersionLine</a>
+            @if (Updates.Last is { Newer: true } u)
+            {
+                <a href="/system" class="update-dot" title="fuseraft Command @u.Latest is out" aria-label="fuseraft Command @u.Latest is out"></a>
+            }
+        }
+        else
+        {
+            <span>@VersionLine</span>
+        }
     </div>
 </nav>
 
 @code {
     private int  _pendingCount;
     private bool _open;
+    private CliInfo? _cli;
 
-    protected override void OnInitialized()
+    private string VersionLine =>
+        $"web {SystemInfo.WebVersion} · cli {(_cli?.Version?.ToString() ?? (_cli is null ? "…" : "unknown"))}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        OnInitializedCore();
+        _cli = await Sys.CliAsync();
+    }
+
+    private void OnInitializedCore()
     {
         _pendingCount = Broker.GetPending(Current.User).Count;
         if (!RendererInfo.IsInteractive) return;
         Broker.PendingChanged += OnPendingChanged;
+        Managed.Changed       += OnCliChanged;
+        Updates.Changed       += OnUpdatesChanged;
         Nav.LocationChanged   += OnLocationChanged;
     }
 
     private void OnPendingChanged() =>
         InvokeAsync(() => { _pendingCount = Broker.GetPending(Current.User).Count; StateHasChanged(); });
+
+    private void OnCliChanged() =>
+        InvokeAsync(async () => { _cli = await Sys.CliAsync(); StateHasChanged(); });
+
+    private void OnUpdatesChanged() => InvokeAsync(StateHasChanged);
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
         InvokeAsync(() => { _open = false; StateHasChanged(); });
@@ -140,6 +184,8 @@
     public void Dispose()
     {
         Broker.PendingChanged -= OnPendingChanged;
+        Managed.Changed       -= OnCliChanged;
+        Updates.Changed       -= OnUpdatesChanged;
         Nav.LocationChanged   -= OnLocationChanged;
     }
 }
