@@ -61,6 +61,37 @@ fuseraft-web users passwd alice
 fuseraft-web users disable bob           # ends bob's sign-ins at once
 ```
 
+## Colour scheme
+
+Each account picks **System**, **Light** or **Dark**: from the button beside its name at the bottom
+of the sidebar, which steps through them, or under **Appearance** on the Account page. System follows
+the device's setting. The choice is saved to the account, so every browser it signs in from uses it,
+and other open tabs switch along. The sign-in page uses the scheme the browser last showed.
+*Added in v0.24.0.*
+
+## Themes
+
+A theme is a set of colours for fuseraft Command: the page, surfaces, borders, text, the accent and
+the status colours, built on light or dark. **Themes** under Settings lists the ones you can use:
+your own and the ones shared on this server. **Use** switches to one; **Use the built-in look** goes
+back to the light and dark schemes, and **Use the default** follows the server's default theme.
+
+Making themes is a permission: admins always have it, and an admin gives it to other accounts with
+**Allow themes** on the Users page. With it, **New theme** opens an editor with a colour for each
+part, previewed on the page as you change it. It warns when text or an accent is hard to read on the
+colour behind it (below WCAG AA's 4.5:1 for text, 3:1 for accents). A theme sets those colours and
+nothing else: each is a `#rrggbb` value, never CSS, so a theme can't change what a page does.
+
+- **Share** makes a theme usable by everyone on the server; only its maker and admins change it.
+- **Make default** (admins) picks the shared theme accounts that haven't picked one see, and the
+  sign-in pages.
+- **Export** downloads the theme as a `.theme.json` file; **Import a theme file** opens one in the
+  editor to look over and save. Shared themes and the default are also in the
+  [configuration export](/fuseraft-web/deploy/backups/#exporting-the-configuration).
+
+Saving, sharing, deleting and setting the default go to the [audit log](/fuseraft-web/guides/audit/)
+under `settings`; giving and taking the permission, under `user`. *Added in v0.24.0.*
+
 ## Two-step sign-in
 
 A password sign-in can also ask for a 6-digit code from an authenticator app (TOTP, RFC 6238), such

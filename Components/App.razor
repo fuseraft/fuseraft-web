@@ -1,14 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-scheme="@Scheme" data-theme="@(Active is null ? null : "custom")">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
-    <title>Fuseraft</title>
+    @if (Active is { } theme)
+    {
+        <meta name="theme-color" content="@Themes.BarColor(theme)" />
+    }
+    else if (Scheme == ColorSchemes.System)
+    {
+        <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    }
+    else
+    {
+        <meta name="theme-color" content="@(Scheme == ColorSchemes.Dark ? "#0a0a0a" : "#ffffff")" />
+    }
+    <title>fuseraft Command</title>
     <base href="/" />
-    <link rel="icon" type="image/png" href="@Assets["icon.png"]" />
+    <link rel="icon" type="image/svg+xml" href="@Assets["icon.svg"]" />
+    <link rel="icon" type="image/png" sizes="256x256" href="@Assets["icon.png"]" />
+    <link rel="apple-touch-icon" href="@Assets["icon.png"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
+    @if (Active is { } t)
+    {
+        <link id="fuseraft-theme" rel="stylesheet" href="themes/@(t.Id).css?v=@t.Stamp" />
+    }
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>
@@ -20,6 +37,17 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [Inject] private UserStore Users { get; set; } = default!;
+    [Inject] private ThemeStore ThemeStore { get; set; } = default!;
+
+    private WebUser? Me => Users.Find(HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+
+    // The account's theme, or the server's default, which the sign-in pages show too.
+    private Theme? Active => ThemeStore.For(Me);
+
+    // Set on the page as it's sent, so it never shows the other scheme first. The sign-in pages have no account to ask,
+    // so they use the cookie the last signed-in page left.
+    private string Scheme => Active?.Base ?? ColorSchemes.Normalize(Me?.ColorScheme ?? HttpContext.Request.Cookies[ColorSchemes.Cookie]);
 
     // The sign-in pages post plain forms so they can set cookies, so they render statically.
     private IComponentRenderMode? PageRenderMode =>

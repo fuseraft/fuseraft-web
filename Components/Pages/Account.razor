@@ -14,7 +14,7 @@
 @using Microsoft.Extensions.Options
 @using fuseraft.Web.Services.Email
 
-<PageTitle>Account — Fuseraft</PageTitle>
+<PageTitle>Account — fuseraft Command</PageTitle>
 
 <div class="page-header">
     <h1>Account</h1>
@@ -41,6 +41,22 @@
                     <div><code>@root</code></div>
                 }
             }
+        </div>
+    </div>
+</div>
+
+<h2 class="section-title">Appearance</h2>
+<div class="card" style="max-width:560px">
+    <div class="card-body">
+        <div class="form-group">
+            <div class="form-label">Colour scheme</div>
+            <SchemeSwitch />
+            <div class="form-hint">System follows your device's light or dark setting. Saved to your account, so every
+                browser you sign in from uses it.</div>
+        </div>
+        <div class="form-group">
+            <div class="form-label">Theme</div>
+            <div class="form-hint"><a href="/themes">Pick a theme</a> shared on this server@(ThemeStore.CanMake(Current.User) ? ", or make your own" : "").</div>
         </div>
     </div>
 </div>

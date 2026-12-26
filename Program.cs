@@ -10,6 +10,8 @@ using Microsoft.Extensions.Options;
 using fuseraft.Web.Components;
 using fuseraft.Web.Services;
 using fuseraft.Web.Services.Audit;
+using fuseraft.Web.Services.Backups;
+using fuseraft.Web.Services.Themes;
 using fuseraft.Web.Services.Cli;
 using fuseraft.Web.Services.Daemons;
 using fuseraft.Web.Services.Email;
@@ -46,6 +48,9 @@ builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection("Auth")
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Fuseraft:Email"));
 builder.Services.Configure<WebhookOptions>(builder.Configuration.GetSection("Fuseraft:Webhooks"));
 builder.Services.Configure<SandboxOptions>(builder.Configuration.GetSection("Fuseraft:Sandbox"));
+builder.Services.Configure<CliUpdateOptions>(builder.Configuration.GetSection("Fuseraft:Cli"));
+builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection("Fuseraft:Backups"));
+builder.Services.Configure<WebUpdateOptions>(builder.Configuration.GetSection("Fuseraft:Updates"));
 
 var web  = builder.Configuration.GetSection("Fuseraft").Get<WebOptions>() ?? new WebOptions();
 var auth = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
@@ -54,6 +59,21 @@ var auth = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new Au
 Directory.CreateDirectory(web.ResolvedDataDirectory);
 if (!OperatingSystem.IsWindows())
     File.SetUnixFileMode(web.ResolvedDataDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+// A restore an admin staged is swapped in now, before the keys or any store are read.
+var backupOptions = builder.Configuration.GetSection("Fuseraft:Backups").Get<BackupOptions>() ?? new BackupOptions();
+string? restored = null;
+try
+{
+    restored = BackupService.ApplyPendingRestore(web.ResolvedDataDirectory, FuseraftHome.Root,
+        string.IsNullOrWhiteSpace(backupOptions.Directory) ? null : Path.GetFullPath(Environment.ExpandEnvironmentVariables(backupOptions.Directory.Trim())));
+    if (restored is not null) Console.WriteLine(restored);
+}
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+{
+    Console.Error.WriteLine($"A pending restore couldn't be applied: {ex.Message}. The data directory may be partly restored; see its {BackupService.BeforeRestorePrefix}* folder.");
+    throw;
+}
 
 // Persisted so sign-ins survive a restart.
 var keysDirectory  = Path.Combine(web.ResolvedDataDirectory, "keys");
@@ -111,6 +131,15 @@ builder.Services.AddScoped<WorkspaceAccess>();
 builder.Services.AddSingleton<Sandbox>();
 builder.Services.AddHostedService<EgressProxy>();
 builder.Services.AddSingleton<FuseraftCli>();
+builder.Services.AddSingleton<ICliReleaseSource, GitHubCliReleases>();
+builder.Services.AddSingleton<ManagedCli>();
+builder.Services.AddSingleton<ConfigTransfer>();
+builder.Services.AddSingleton<BackupService>();
+builder.Services.AddHostedService<BackupTicker>();
+builder.Services.AddSingleton<WebUpdates>();
+builder.Services.AddSingleton<ThemeStore>();
+builder.Services.AddHostedService<WebUpdateTicker>();
+builder.Services.AddSingleton(sp => new SystemInfo(sp.GetRequiredService<IOptions<FuseraftCliOptions>>(), sp.GetRequiredService<IOptions<WebOptions>>()));
 builder.Services.AddSingleton<HitlBroker>();
 builder.Services.AddSingleton<SessionHostService>();
 builder.Services.AddSingleton<PluginCatalogService>();
@@ -170,6 +199,10 @@ builder.Services.AddFuseraftHealth();
 builder.Services.AddFuseraftMetrics(builder.Configuration);
 
 var app = builder.Build();
+// Which CLI runs (an installed one or the bundled one) is settled before anything runs it.
+await app.Services.GetRequiredService<ManagedCli>().InitializeAsync();
+if (restored is not null)
+    app.Services.GetRequiredService<ServerAudit>().Record(AuditEvents.System, AuditEvents.RestoreApplied, AuditActor.System, "restore", restored);
 if (await app.Services.GetRequiredService<Sandbox>().CheckAsync() is { } sandboxProblem)
 {
     Console.Error.WriteLine($"fuseraft-web: Fuseraft:Sandbox:Enabled is on, but {sandboxProblem}");
@@ -200,6 +233,8 @@ app.MapStaticAssets().AllowAnonymous();
 app.MapFuseraftHealth();
 app.MapAccountEndpoints();
 app.MapAuditEndpoints();
+app.MapBackupEndpoints();
+app.MapThemeEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

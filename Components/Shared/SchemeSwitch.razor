@@ -1,0 +1,104 @@
+@* The account's colour scheme: a button that steps through them, or all three side by side. *@
+@inject CurrentUser Current
+@inject UserStore Users
+@inject IJSRuntime JS
+@inject ThemeStore Themes
+@implements IDisposable
+
+@if (_theme is { } theme)
+{
+    @if (!Compact)
+    {
+        <p class="muted small">Your theme, <a href="/themes">@theme.Name</a>, sets the colours, built on @theme.Base. Pick the built-in look on the
+            Themes page to choose light or dark here.</p>
+    }
+}
+else if (Compact)
+{
+    <button class="btn-icon scheme-cycle" @onclick="() => Pick(ColorSchemes.Next(_scheme))"
+            title="@($"Colour scheme: {Label(_scheme)}. Click for {Label(ColorSchemes.Next(_scheme)).ToLowerInvariant()}.")"
+            aria-label="@($"Colour scheme: {Label(_scheme)}")">
+        <Icon Name="@IconFor(_scheme)" />
+    </button>
+}
+else
+{
+    <div class="scheme-choices" role="radiogroup" aria-label="Colour scheme">
+        @foreach (var s in ColorSchemes.All)
+        {
+            <button class="btn btn-sm @(s == _scheme ? "active" : "")" role="radio" aria-checked="@(s == _scheme ? "true" : "false")"
+                    @onclick="() => Pick(s)">
+                <Icon Name="@IconFor(s)" /> @Label(s)
+            </button>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>One button that steps through the schemes, for the sidebar.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private string _scheme = ColorSchemes.System;
+    private Theme? _theme;
+
+    protected override void OnInitialized()
+    {
+        _scheme = ColorSchemes.Normalize(Current.User.ColorScheme);
+        _theme = Themes.For(Current.User);
+        if (RendererInfo.IsInteractive)
+        {
+            Users.Changed += OnUsersChanged;
+            Themes.Changed += OnThemesChanged;
+        }
+    }
+
+    private void OnThemesChanged() => InvokeAsync(() =>
+    {
+        try { _theme = Themes.For(Current.User); }
+        catch (UnauthorizedAccessException) { return; }
+        StateHasChanged();
+    });
+
+    // The other switch on this page, or another tab, changed it: show it here and on this page too.
+    private void OnUsersChanged() => InvokeAsync(async () =>
+    {
+        string fresh;
+        try { fresh = ColorSchemes.Normalize(Current.User.ColorScheme); }
+        catch (UnauthorizedAccessException) { return; }
+        var theme = Themes.For(Current.User);
+        if (fresh == _scheme && theme?.Id == _theme?.Id) return;
+        var schemeChanged = fresh != _scheme;
+        (_scheme, _theme) = (fresh, theme);
+        StateHasChanged();
+        if (!schemeChanged || _theme is not null) return;
+        try { await JS.InvokeVoidAsync("fuseraftScheme.set", _scheme); }
+        catch (JSDisconnectedException) { }
+    });
+
+    public void Dispose()
+    {
+        Users.Changed -= OnUsersChanged;
+        Themes.Changed -= OnThemesChanged;
+    }
+
+    private async Task Pick(string scheme)
+    {
+        _scheme = ColorSchemes.Normalize(scheme);
+        Users.Update(Current.User.Id, u => u.ColorScheme = _scheme, Current.Actor);
+        await JS.InvokeVoidAsync("fuseraftScheme.set", _scheme);
+    }
+
+    private static string Label(string s) => s switch
+    {
+        ColorSchemes.Light => "Light",
+        ColorSchemes.Dark  => "Dark",
+        _                  => "System",
+    };
+
+    private static string IconFor(string s) => s switch
+    {
+        ColorSchemes.Light => "sun",
+        ColorSchemes.Dark  => "moon",
+        _                  => "monitor",
+    };
+}

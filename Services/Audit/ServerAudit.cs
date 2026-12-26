@@ -21,8 +21,10 @@ public static class AuditEvents
     public const string Audit    = "audit";
     /// <summary>A bot's own log, as the CLI writes it; not written by this server.</summary>
     public const string Bot      = "bot";
+    /// <summary>The server itself: which fuseraft CLI it runs, backups and restores.</summary>
+    public const string System   = "system";
 
-    public static readonly string[] Categories = [Auth, User, Invite, Approval, Settings, Crew, Daemon, Audit, Bot];
+    public static readonly string[] Categories = [Auth, User, Invite, Approval, Settings, Crew, Daemon, Audit, Bot, System];
 
     public const string SignIn       = "signIn";
     public const string SignInFailed = "signInFailed";
@@ -46,6 +48,13 @@ public static class AuditEvents
     public const string TwoStepEnabled        = "twoStepEnabled";
     public const string TwoStepRemoved        = "twoStepRemoved";
     public const string RecoveryCodesMade     = "recoveryCodesMade";
+    public const string ThemesAllowed         = "themesAllowed";
+    public const string ThemesDisallowed      = "themesDisallowed";
+    public const string ThemeSaved            = "themeSaved";
+    public const string ThemeShared           = "themeShared";
+    public const string ThemeUnshared         = "themeUnshared";
+    public const string ThemeDeleted          = "themeDeleted";
+    public const string ThemeDefaultSet       = "themeDefaultSet";
 
     public const string InviteCreated  = "inviteCreated";
     public const string InviteRevoked  = "inviteRevoked";
@@ -86,6 +95,23 @@ public static class AuditEvents
     public const string DaemonDisconnected = "daemonDisconnected";
     public const string DaemonUsersChanged = "daemonUsersChanged";
 
+    public const string CliInstalled     = "cliInstalled";
+    public const string CliInstallFailed = "cliInstallFailed";
+    public const string CliSwitched      = "cliSwitched";
+    public const string CliRemoved       = "cliRemoved";
+    public const string ConfigExported   = "configExported";
+    public const string ConfigImported   = "configImported";
+    public const string BackupCreated    = "backupCreated";
+    public const string BackupFailed     = "backupFailed";
+    public const string BackupDeleted    = "backupDeleted";
+    public const string BackupUploaded   = "backupUploaded";
+    public const string BackupDownloaded = "backupDownloaded";
+    public const string BackupScheduleChanged = "backupScheduleChanged";
+    public const string RestoreStaged    = "restoreStaged";
+    public const string RestoreCancelled = "restoreCancelled";
+    public const string RestoreApplied   = "restoreApplied";
+    public const string ServerRestarted  = "serverRestarted";
+
     public const string Exported = "exported";
     public const string Pruned   = "pruned";
     public const string SettingsChanged = "auditSettingsChanged";
@@ -124,6 +150,13 @@ public static class AuditEvents
         TwoStepEnabled        => "Two-step sign-in on",
         TwoStepRemoved        => "Two-step sign-in off",
         RecoveryCodesMade     => "Recovery codes made",
+        ThemesAllowed         => "Allowed to make themes",
+        ThemesDisallowed      => "No longer allowed to make themes",
+        ThemeSaved            => "Theme saved",
+        ThemeShared           => "Theme shared",
+        ThemeUnshared         => "Theme no longer shared",
+        ThemeDeleted          => "Theme deleted",
+        ThemeDefaultSet       => "Default theme set",
         LoginLinked           => "Sign-on linked",
         LoginUnlinked         => "Sign-on unlinked",
         EmailChanged          => "Email changed",
@@ -163,6 +196,22 @@ public static class AuditEvents
         DaemonConnected       => "Daemon connected",
         DaemonDisconnected    => "Daemon disconnected",
         DaemonUsersChanged    => "Daemon users changed",
+        CliInstalled          => "CLI installed",
+        CliInstallFailed      => "CLI install failed",
+        CliSwitched           => "CLI switched",
+        CliRemoved            => "CLI removed",
+        ConfigExported        => "Configuration exported",
+        ConfigImported        => "Configuration imported",
+        BackupCreated         => "Backup made",
+        BackupFailed          => "Backup failed",
+        BackupDeleted         => "Backup deleted",
+        BackupUploaded        => "Backup uploaded",
+        BackupDownloaded      => "Backup downloaded",
+        BackupScheduleChanged => "Backup schedule changed",
+        RestoreStaged         => "Restore ready",
+        RestoreCancelled      => "Restore cancelled",
+        RestoreApplied        => "Restored from a backup",
+        ServerRestarted       => "Server restarted",
         Exported              => "Log exported",
         Pruned                => "Old log files deleted",
         SettingsChanged       => "Audit settings changed",

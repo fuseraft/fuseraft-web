@@ -65,7 +65,7 @@ Without a desktop session, `secret-tool` has no keyring to use, so API keys fall
    sudo tar czf "/root/fuseraft-web-$(date +%F).tar.gz" -C / var/lib/fuseraft-web opt/fuseraft-web
    ```
 
-   The archive holds the accounts, the sign-in keys and everyone's API keys: keep it as private as the directory (see [What to back up](/fuseraft-web/deploy/backups/)).
+   The archive holds the accounts, the sign-in keys and everyone's API keys: keep it as private as the directory (see [Backups](/fuseraft-web/deploy/backups/#what-to-back-up-yourself)).
 3. Unpack the new archive over `/opt/fuseraft-web` (keep your `appsettings.json` edits, or use environment variables instead), start the service, and check it's ready: `fuseraft-web healthcheck` exits 0 (see [Health checks](/fuseraft-web/deploy/monitoring/)), and `journalctl -u fuseraft-web -n 50` shows no startup errors.
 
 To go back, stop the service, restore the backup (`sudo tar xzpf /root/fuseraft-web-<date>.tar.gz -C /`) and start it: that puts back both the old binary and the data as it was before the upgrade, which matters if the new release changed files the old one can't read.

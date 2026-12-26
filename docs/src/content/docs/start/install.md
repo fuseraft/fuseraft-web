@@ -3,7 +3,7 @@ title: Install
 description: Download a release archive or build fuseraft-web from source, and install the fuseraft CLI it runs.
 ---
 
-fuseraft-web is a .NET 10 server that runs the `fuseraft` CLI. You need both.
+fuseraft Command is a .NET 10 server, `fuseraft-web`, that runs the `fuseraft` CLI. You need both.
 
 ## The fuseraft CLI
 

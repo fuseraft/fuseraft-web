@@ -3,7 +3,8 @@ title: Quickstart
 description: Start fuseraft-web, create the first admin, add a model profile, and run your first chat and session.
 ---
 
-This gets fuseraft-web running on your own machine, reachable only from it. To serve a team, read
+This gets fuseraft Command running on your own machine, reachable only from it. The program you install
+and run is `fuseraft-web`, the name its archive, container image, settings and these docs use. To serve a team, read
 [Run it as a service](/fuseraft-web/deploy/service/) afterwards.
 
 ## 1. Start it

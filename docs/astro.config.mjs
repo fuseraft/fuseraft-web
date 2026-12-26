@@ -9,8 +9,8 @@ export default defineConfig({
 	redirects: { '/guides/repl': '/fuseraft-web/guides/chat/' },
 	integrations: [
 		starlight({
-			title: 'fuseraft-web',
-			description: 'fuseraft in the browser, shared by a team: sessions, chats, approvals and remote daemons, with an account per person.',
+			title: 'fuseraft Command',
+			description: 'Command your AI workforce: sessions, chats, approvals and remote daemons, with an account per person.',
 			logo: { src: './src/assets/logo.svg' },
 			favicon: '/favicon.svg',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/fuseraft/fuseraft-web' }],
@@ -48,7 +48,7 @@ export default defineConfig({
 					items: ['reference/config', 'reference/cli'],
 				},
 				{ label: 'Security', link: '/security/' },
-				{ label: 'How fuseraft-web works', link: '/design/' },
+				{ label: 'How fuseraft Command works', link: '/design/' },
 			],
 		}),
 	],

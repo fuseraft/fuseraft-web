@@ -26,7 +26,7 @@ public static class InfoCommand
     {
         if (args is ["help"] || args.Any(a => a is "--help" or "-h"))
         {
-            output.WriteLine($"fuseraft-web {Version}");
+            output.WriteLine($"fuseraft Command (fuseraft-web) {Version}");
             output.WriteLine();
             output.Write(Usage);
             output.WriteLine();

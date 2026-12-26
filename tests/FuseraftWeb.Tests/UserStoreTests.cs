@@ -36,6 +36,48 @@ public sealed class UserStoreTests : IDisposable
     }
 
     [Fact]
+    public void ColorScheme_DefaultsToSystem_AndSurvivesAReload()
+    {
+        var store = Store();
+        var user = store.Create("alice", "correct horse battery", isAdmin: true, AuditActor.System);
+        Assert.Equal(ColorSchemes.System, user.ColorScheme);
+
+        store.Update(user.Id, u => u.ColorScheme = ColorSchemes.Dark, AuditActor.System);
+
+        Assert.Equal(ColorSchemes.Dark, Store().Find(user.Id)!.ColorScheme);
+    }
+
+    [Fact]
+    public void ColorScheme_ChangedByAnotherStore_ReachesTheLoadedAccount()
+    {
+        var mine = Store();
+        var user = mine.Create("alice", "correct horse battery", isAdmin: true, AuditActor.System);
+        var loaded = mine.Find(user.Id)!;
+
+        File.SetLastWriteTimeUtc(Path.Combine(_dir, "users.json"), DateTime.UtcNow.AddSeconds(-10));
+        Store().Update(user.Id, u => u.ColorScheme = ColorSchemes.Light, AuditActor.System);
+
+        Assert.Same(loaded, mine.Find(user.Id));
+        Assert.Equal(ColorSchemes.Light, loaded.ColorScheme);
+    }
+
+    [Fact]
+    public void ThemeChoice_AndPermission_ReachTheLoadedAccount_AndThePermissionIsAudited()
+    {
+        var mine = Store();
+        var user = mine.Create("bob", "correct horse battery", isAdmin: false, AuditActor.System);
+        var loaded = mine.Find(user.Id)!;
+
+        File.SetLastWriteTimeUtc(Path.Combine(_dir, "users.json"), DateTime.UtcNow.AddSeconds(-10));
+        Store().Update(user.Id, u => { u.ThemeId = "abc"; u.CanMakeThemes = true; }, AuditActor.System);
+
+        Assert.Same(loaded, mine.Find(user.Id));
+        Assert.Equal("abc", loaded.ThemeId);
+        Assert.True(loaded.CanMakeThemes);
+        Assert.Contains(AuditEvents.ThemesAllowed, File.ReadAllText(Path.Combine(_dir, "audit.jsonl")));
+    }
+
+    [Fact]
     public void Passwords_AreCheckedAndNeverStoredPlain()
     {
         var store = Store();

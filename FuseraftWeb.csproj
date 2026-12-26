@@ -30,6 +30,12 @@
     <InternalsVisibleTo Include="FuseraftWeb.Tests" />
   </ItemGroup>
 
+  <!-- Sigstore's public trust root: the CA and transparency log keys a fuseraft CLI release's signature is checked against. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/sigstore-trusted-root.json" LogicalName="sigstore-trusted-root.json" />
+    <Content Remove="Resources/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="tests/**;artifacts/**;docs/**" />
     <Content Remove="tests/**;artifacts/**;docs/**" />

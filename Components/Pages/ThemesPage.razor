@@ -1,0 +1,304 @@
+@page "/themes"
+@attribute [Authorize]
+@inject ThemeStore Store
+@inject UserStore Users
+@inject CurrentUser Current
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>Themes — fuseraft Command</PageTitle>
+
+<div class="page-header">
+    <h1>Themes</h1>
+    <p class="muted">Colours for fuseraft Command, made here or shared by others on this server.</p>
+</div>
+
+@if (_error is not null) { <div class="error-banner" style="max-width:860px">@_error</div> }
+@if (_status is not null) { <div class="info-banner" style="max-width:860px">@_status</div> }
+
+@if (_edit is not null)
+{
+    <div class="card theme-editor" style="max-width:860px">
+        <div class="card-body">
+            <div class="theme-editor-head">
+                <input class="input" placeholder="Theme name" maxlength="40" @bind="_edit.Name" />
+                <select class="input" value="@_edit.Base" @onchange="e => ChangeBase((string)e.Value!)">
+                    <option value="@ColorSchemes.Light">Built on light</option>
+                    <option value="@ColorSchemes.Dark">Built on dark</option>
+                </select>
+                <button class="btn btn-sm" title="Every colour back to the built-in light or dark one" @onclick="Reset">Start over</button>
+            </div>
+            <div class="theme-tokens">
+                @foreach (var t in Themes.Tokens)
+                {
+                    var token = t.Name;
+                    <label class="theme-token">
+                        <input type="color" value="@_edit.Colors[token]" @oninput="e => SetColor(token, (string?)e.Value)" />
+                        <span>
+                            <strong>@t.Label</strong>
+                            <span class="muted small">@t.Hint</span>
+                        </span>
+                        <input class="input input-hex" value="@_edit.Colors[token]" maxlength="7" spellcheck="false"
+                               @onchange="e => SetColor(token, (string?)e.Value)" />
+                    </label>
+                }
+            </div>
+            @if (_warnings.Count > 0)
+            {
+                <div class="theme-warnings">
+                    <strong>Hard to read</strong>
+                    <ul>@foreach (var w in _warnings) { <li>@w.Text</li> }</ul>
+                </div>
+            }
+            else
+            {
+                <div class="form-hint">Every pair of colours that text sits on reads well (WCAG AA).</div>
+            }
+            <div class="form-hint">You're looking at the theme now; nothing is saved until you save it.</div>
+            <div class="cli-actions" style="margin-top:12px">
+                <button class="btn btn-sm btn-primary" @onclick="Save">Save</button>
+                <button class="btn btn-sm" @onclick="StopEditing">Cancel</button>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="card" style="max-width:860px">
+    <div class="card-body">
+        @if (_themes.Count == 0)
+        {
+            <p class="muted">No themes yet.@(_canMake ? " Make one, or import a file someone shared." : "")</p>
+        }
+        else
+        {
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Theme</th><th>By</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var t in _themes)
+                        {
+                            var theme = t;
+                            <tr>
+                                <td>
+                                    <span class="theme-swatch">
+                                        @foreach (var c in new[] { "bg", "surface", "text", "accent", "ok", "err" })
+                                        {
+                                            <span style="background:@Themes.Complete(theme.Colors, theme.Base)[c]"></span>
+                                        }
+                                    </span>
+                                    <strong>@theme.Name</strong>
+                                    <span class="muted small">@theme.Base</span>
+                                    @if (theme.Shared) { <span class="owner-pill">shared</span> }
+                                    @if (Store.Default?.Id == theme.Id) { <span class="owner-pill pill-new">default</span> }
+                                    @if (_using?.Id == theme.Id) { <span class="owner-pill">in use</span> }
+                                </td>
+                                <td class="muted">@(theme.OwnerId == Current.User.Id ? "you" : theme.Author)</td>
+                                <td class="cli-actions">
+                                    @if (_using?.Id != theme.Id) { <button class="btn btn-sm" @onclick="() => Use(theme)">Use</button> }
+                                    @if (ThemeStore.CanEdit(Current.User, theme))
+                                    {
+                                        <button class="btn btn-sm" @onclick="() => Edit(theme)">Edit</button>
+                                        <button class="btn btn-sm" @onclick="() => ToggleShared(theme)">@(theme.Shared ? "Stop sharing" : "Share")</button>
+                                    }
+                                    @if (Current.User.IsAdmin && theme.Shared && Store.Default?.Id != theme.Id)
+                                    {
+                                        <button class="btn btn-sm" title="For accounts that haven't picked a theme, and the sign-in pages"
+                                                @onclick="() => MakeDefault(theme)">Make default</button>
+                                    }
+                                    <button class="btn btn-sm" @onclick="() => Export(theme)">Export</button>
+                                    @if (ThemeStore.CanEdit(Current.User, theme))
+                                    {
+                                        <button class="btn btn-sm btn-danger" @onclick="() => Delete(theme)">Delete</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <div class="cli-actions" style="margin-top:12px">
+            @if (_canMake)
+            {
+                <button class="btn btn-sm btn-primary" @onclick="New">New theme</button>
+                <label class="btn btn-sm file-button">Import a theme file<InputFile OnChange="Import" accept=".json,application/json" /></label>
+            }
+            @if (_using is not null || Current.User.ThemeId == ThemeStore.BuiltIn)
+            {
+                <button class="btn btn-sm" @onclick="() => UseId(null)">Use the default</button>
+            }
+            @if (Current.User.ThemeId != ThemeStore.BuiltIn)
+            {
+                <button class="btn btn-sm" @onclick="() => UseId(ThemeStore.BuiltIn)">Use the built-in look</button>
+            }
+            @if (Current.User.IsAdmin && Store.Default is not null)
+            {
+                <button class="btn btn-sm" @onclick="ClearDefault">Clear the default</button>
+            }
+        </div>
+        @if (!_canMake)
+        {
+            <p class="form-hint">Your account can use the themes shared here. An admin can let you make your own on the Users page.</p>
+        }
+    </div>
+</div>
+
+@code {
+    private sealed class Draft
+    {
+        public string? Id;
+        public string Name = "";
+        public string Base = ColorSchemes.Light;
+        public Dictionary<string, string> Colors = Themes.Defaults(ColorSchemes.Light);
+    }
+
+    private IReadOnlyList<Theme> _themes = [];
+    private Theme? _using;
+    private bool _canMake;
+    private Draft? _edit;
+    private IReadOnlyList<ContrastWarning> _warnings = [];
+    private string? _error, _status;
+
+    protected override void OnInitialized()
+    {
+        Load();
+        if (RendererInfo.IsInteractive) Store.Changed += OnChanged;
+    }
+
+    private void Load()
+    {
+        _themes = Store.VisibleTo(Current.User);
+        _using = Store.For(Current.User);
+        _canMake = ThemeStore.CanMake(Current.User);
+    }
+
+    private void OnChanged() => InvokeAsync(() => { Load(); StateHasChanged(); });
+
+    public async ValueTask DisposeAsync()
+    {
+        Store.Changed -= OnChanged;
+        if (_edit is not null)
+            try { await JS.InvokeVoidAsync("fuseraftTheme.preview", null, null); } catch (JSDisconnectedException) { }
+    }
+
+    private void Run(Action work, string done)
+    {
+        _error = null; _status = null;
+        try { work(); _status = done; Load(); }
+        catch (ThemeException ex) { _error = ex.Message; }
+    }
+
+    private void ToggleShared(Theme t) => Run(() => Store.SetShared(Current.User, t.Id, !t.Shared, Current.Actor),
+        t.Shared ? $"{t.Name} is no longer shared." : $"{t.Name} is shared: everyone here can use it.");
+
+    private void MakeDefault(Theme t) => Run(() => Store.SetDefault(Current.User, t.Id, Current.Actor),
+        $"{t.Name} is the default, for accounts that haven't picked a theme and the sign-in pages.");
+
+    private void ClearDefault() => Run(() => Store.SetDefault(Current.User, null, Current.Actor), "The default is the built-in look again.");
+
+    private Task Preview() => JS.InvokeVoidAsync("fuseraftTheme.preview", _edit!.Colors, _edit.Base).AsTask();
+
+    private Task Open(Draft draft)
+    {
+        _edit = draft; _error = null; _status = null;
+        _warnings = Themes.Check(draft.Colors, draft.Base);
+        return Preview();
+    }
+
+    private Task New() => Open(new Draft { Name = "My theme" });
+
+    private Task Edit(Theme t) => Open(new Draft { Id = t.Id, Name = t.Name, Base = t.Base, Colors = Themes.Complete(t.Colors, t.Base) });
+
+    private Task SetColor(string token, string? value)
+    {
+        if (Themes.NormalizeColor(value) is not { } color) return Task.CompletedTask;
+        _edit!.Colors[token] = color;
+        _warnings = Themes.Check(_edit.Colors, _edit.Base);
+        return Preview();
+    }
+
+    private Task ChangeBase(string scheme)
+    {
+        // Colours still at the old scheme's defaults move to the new one's; ones you changed stay.
+        var before = Themes.Defaults(_edit!.Base);
+        var after = Themes.Defaults(scheme);
+        foreach (var t in Themes.Tokens)
+            if (_edit.Colors[t.Name] == before[t.Name]) _edit.Colors[t.Name] = after[t.Name];
+        _edit.Base = scheme;
+        _warnings = Themes.Check(_edit.Colors, _edit.Base);
+        return Preview();
+    }
+
+    private Task Reset()
+    {
+        _edit!.Colors = Themes.Defaults(_edit.Base);
+        _warnings = Themes.Check(_edit.Colors, _edit.Base);
+        return Preview();
+    }
+
+    private async Task StopEditing()
+    {
+        _edit = null;
+        await JS.InvokeVoidAsync("fuseraftTheme.preview", null, null);
+    }
+
+    private async Task Save()
+    {
+        var draft = _edit!;
+        _error = null; _status = null;
+        try
+        {
+            var id = draft.Id;
+            if (id is null) id = Store.Create(Current.User, draft.Name, draft.Base, draft.Colors, Current.Actor).Id;
+            else Store.Save(Current.User, id, draft.Name, draft.Base, draft.Colors, Current.Actor);
+            await StopEditing();
+            Load();
+            if (draft.Id is null) await UseId(id);
+            else if (_using?.Id == id) await Apply();
+            _status = $"Saved {Themes.CleanName(draft.Name)}.";
+        }
+        catch (ThemeException ex) { _error = ex.Message; }
+    }
+
+    private Task Use(Theme t) => UseId(t.Id);
+
+    private async Task UseId(string? id)
+    {
+        Users.Update(Current.User.Id, u => u.ThemeId = id, Current.Actor);
+        Current.User.ThemeId = id;
+        Load();
+        await Apply();
+    }
+
+    private Task Apply() => _using is { } t
+        ? JS.InvokeVoidAsync("fuseraftTheme.apply", $"themes/{t.Id}.css?v={t.Stamp}", t.Base, Themes.BarColor(t), null).AsTask()
+        : JS.InvokeVoidAsync("fuseraftTheme.apply", null, null, null, Current.User.ColorScheme).AsTask();
+
+    private async Task Export(Theme t)
+    {
+        var name = new string([.. t.Name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')]).Trim('-');
+        await JS.InvokeVoidAsync("fuseraftChat.download", $"{(name.Length > 0 ? name : "theme")}.theme.json", Themes.Export(t));
+    }
+
+    private async Task Delete(Theme t)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Delete the theme {t.Name}?{(t.Shared ? " Everyone using it goes back to the default." : "")}")) return;
+        var wasMine = _using?.Id == t.Id;
+        Run(() => Store.Delete(Current.User, t.Id, Current.Actor), $"Deleted {t.Name}.");
+        if (wasMine) await Apply();
+    }
+
+    private async Task Import(InputFileChangeEventArgs e)
+    {
+        _error = null; _status = null;
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(64 * 1024));
+            var (name, scheme, colors) = Themes.Read(await reader.ReadToEndAsync());
+            await Open(new Draft { Name = name, Base = scheme, Colors = colors });
+            _status = $"Read {name}. Look it over, then save it.";
+        }
+        catch (ThemeException ex) { _error = ex.Message; }
+        catch (IOException) { _error = "That file is too large for a theme."; }
+    }
+}
