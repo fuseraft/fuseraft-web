@@ -1,0 +1,2 @@
+# Signed and hashed fixtures must keep their exact bytes on every checkout.
+tests/FuseraftWeb.Tests/TestData/** -text

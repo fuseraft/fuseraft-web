@@ -99,6 +99,9 @@ public sealed class BackupService(IOptions<WebOptions> web, IOptions<BackupOptio
     /// <summary>The first account's fuseraft home; tests point it somewhere temporary.</summary>
     internal string FirstHome { get; init; } = FuseraftHome.Root;
 
+    /// <summary>This server's version, which a backup mustn't be newer than; tests set one, since a development build has none.</summary>
+    internal string WebVersion { get; init; } = SystemInfo.WebVersion;
+
     private string Data => web.Value.ResolvedDataDirectory;
 
     public string Folder => string.IsNullOrWhiteSpace(options.Value.Directory)
@@ -332,8 +335,8 @@ public sealed class BackupService(IOptions<WebOptions> web, IOptions<BackupOptio
             if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
             Directory.CreateDirectory(staging);
             var manifest = await Task.Run(() => Unpack(path, passphrase, staging), ct);
-            if (System.Version.TryParse(manifest.WebVersion, out var made) && System.Version.TryParse(SystemInfo.WebVersion, out var now) && made > now)
-                throw new BackupException($"That backup was made by fuseraft Command {manifest.WebVersion}, newer than this one ({SystemInfo.WebVersion}). Upgrade first.");
+            if (System.Version.TryParse(manifest.WebVersion, out var made) && System.Version.TryParse(WebVersion, out var now) && made > now)
+                throw new BackupException($"That backup was made by fuseraft Command {manifest.WebVersion}, newer than this one ({WebVersion}). Upgrade first.");
             File.WriteAllText(Path.Combine(Data, PendingFile), JsonSerializer.Serialize(manifest, Json));
             audit.Record(AuditEvents.System, AuditEvents.RestoreStaged, by, name,
                 $"made {manifest.Created:yyyy-MM-dd HH:mm} UTC by {manifest.CreatedBy ?? "someone"}; applied at the next start");

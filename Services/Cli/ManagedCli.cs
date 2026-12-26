@@ -44,7 +44,8 @@ public class ManagedCli(IOptions<FuseraftCliOptions> cli, IOptions<CliUpdateOpti
 
     public string Root => Path.Combine(web.Value.ResolvedDataDirectory, "cli");
     private string StatePath => Path.Combine(Root, "active.json");
-    private static string ExeName => OperatingSystem.IsWindows() ? "fuseraft.exe" : "fuseraft";
+    // Named for the platform the archives are for: a .exe in the Windows ones.
+    private string ExeName => Rid?.StartsWith("win", StringComparison.Ordinal) == true ? "fuseraft.exe" : "fuseraft";
 
     /// <summary>The CLI the install came with, as <c>fuseraft --version</c> reported it at startup.</summary>
     public CliInfo Bundled { get; private set; } = new(null, null, null);

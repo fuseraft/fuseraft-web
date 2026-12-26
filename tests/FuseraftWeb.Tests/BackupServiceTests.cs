@@ -46,7 +46,7 @@ public sealed class BackupServiceTests : IDisposable
             web, new NoReleases(), audit, NullLogger<ManagedCli>.Instance);
         var users = new UserStore(web, Options.Create(new AuthOptions()), audit);
         var backups = new BackupService(web, Options.Create(new BackupOptions()), keys ?? new EphemeralDataProtectionProvider(), audit, cli, users,
-            NullLogger<BackupService>.Instance) { FirstHome = firstHome };
+            NullLogger<BackupService>.Instance) { FirstHome = firstHome, WebVersion = "0.24.0" };
         return (backups, data, firstHome, audit);
     }
 
