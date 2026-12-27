@@ -10,7 +10,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'fuseraft Command',
-			description: 'Command your AI workforce: sessions, chats, approvals and remote daemons, with an account per person.',
+			description: 'Assign the work, approve what matters: sessions, chats, approvals and remote daemons, with an account per person.',
 			logo: { src: './src/assets/logo.svg' },
 			favicon: '/favicon.svg',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/fuseraft/fuseraft-web' }],

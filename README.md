@@ -6,7 +6,7 @@
 
 <img src="wwwroot/fuseraft-banner.png" alt="fuseraft — model-agnostic coding agent">
 
-Command your AI workforce. Run and watch [fuseraft](https://github.com/fuseraft/fuseraft-cli) agent sessions, chat with fuseraft, run bots and crews, and approve what agents want to do, from a browser, with an account per person.
+Assign the work. Approve what matters. Run and watch [fuseraft](https://github.com/fuseraft/fuseraft-cli) agent sessions, chat with fuseraft, run bots and crews, and approve what agents want to do, from a browser, with an account per person.
 
 The program, its container image and its settings are named `fuseraft-web`.
 
