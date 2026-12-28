@@ -7,8 +7,7 @@ A team can include an outside coding agent, such as Claude Code, as one of its m
 Client Protocol (ACP) and governs it: the agent works inside an OS sandbox, fuseraft's policy checks each of its tool calls,
 its permission requests come to you as approvals, and a check step and a reviewer stand between its work and the end of
 the run. How it works in depth is in the CLI's
-[Governing outside agents](https://github.com/fuseraft/fuseraft-cli/blob/main/docs/external-agents.md) guide. *Needs
-fuseraft CLI v1.56.0.*
+[Governing outside agents](https://github.com/fuseraft/fuseraft-cli/blob/main/docs/external-agents.md) guide.
 
 ## Set it up
 

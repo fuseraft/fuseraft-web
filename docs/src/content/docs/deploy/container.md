@@ -41,7 +41,7 @@ For people who don't trust each other, run one container each, or run fuseraft-w
 - A `HEALTHCHECK` that runs `fuseraft-web healthcheck` against [`/readyz`](/fuseraft-web/deploy/monitoring/).
   Docker and Compose use it; Podman needs `--health-cmd 'fuseraft-web healthcheck'`.
 
-From v0.23.1 each image is signed with Sigstore and carries its SBOM and build provenance; see
+Each image is signed with Sigstore and carries its SBOM and build provenance; see
 [Verifying a release](/fuseraft-web/security/#verifying-a-release).
 
 It has no compilers, runtimes or test tools. Agents can read and edit code, but can't build or
@@ -148,7 +148,7 @@ three ways:
 
 To see what a container runs, look at the bottom of the sidebar, which shows the fuseraft-web and
 fuseraft CLI versions to everyone, or open **System** (admins only) for the commits, the CLI's path,
-the data directory and the runtime (*added in v0.24.0*). From the host:
+the data directory and the runtime. From the host:
 
 ```bash
 docker inspect fuseraft-web --format '{{.Config.Image}}'

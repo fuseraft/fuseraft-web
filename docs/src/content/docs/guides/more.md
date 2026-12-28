@@ -9,7 +9,7 @@ A model profile stores a provider, a model ID, an endpoint, a reasoning effort a
 for every chat and session to use. The key is optional for a server on this machine or your local
 network, such as Ollama at `http://192.168.1.5:11434` or `http://gpu-box.lan:8000/v1`.
 
-Leave **API Endpoint** blank to use the provider's public endpoint. With fuseraft v1.34.0 or later,
+Leave **API Endpoint** blank to use the provider's public endpoint.
 **List models** asks the provider which models the profile's key can use, so you can pick the model
 ID instead of typing it. On an existing profile it uses the saved key unless you've typed a new one.
 
@@ -34,9 +34,8 @@ chat uses it, while a running one keeps what it started with.
 
 The model, provider and endpoint aren't here, because each chat takes them from its model profile,
 and neither are the settings that only shape fuseraft in a terminal (theme, dock, bell and banner).
-It needs fuseraft 1.23.0 or later.
 
-With fuseraft 1.27.0 or later, a **Tools** section turns tool categories and single tools on or off
+A **Tools** section turns tool categories and single tools on or off
 for new chats. It saves `repl.disabledTools`, or `repl.plugins` for the optional categories, which
 start off. To change the chat you're in, use its **Tools** button.
 
@@ -79,7 +78,7 @@ team names that doesn't exist yet opens empty, and saving creates it.
 - Tab indents with two spaces; press Esc first to move focus on instead. Ctrl+S (⌘S) saves.
 
 Only `.yaml`, `.yml`, `.json` and `.md` files open here. A non-admin can only edit files inside their
-workspaces. Agent file tabs need fuseraft 1.35.0 or later; with an older CLI, only the team file opens.
+workspaces.
 
 ## Memory
 
@@ -92,7 +91,7 @@ The bottom of the sidebar shows which fuseraft-web and fuseraft CLI this server 
 `web 0.24.0 · cli 1.55.2`. Admins can click it, or **System** under Settings, to see each one's
 commit, the CLI's path and the protocol version this server speaks, how the server was installed (a
 container, a systemd service or something else), its data directory and its runtime. The CLI's
-version is checked every five minutes; **Check again** checks now. *Added in v0.24.0.*
+version is checked every five minutes; **Check again** checks now.
 
 ### New releases
 
@@ -102,7 +101,7 @@ sidebar, and the System page names the release, links to what's new, and shows t
 upgrade for the way this server was installed: a container, a systemd service or an archive. It
 never downloads or replaces itself. It sends nothing about the server but an ordinary request for
 the list. To turn the check off, set
-[`Fuseraft:Updates:Check`](/fuseraft-web/reference/config/#new-releases) to `false`. *Added in v0.24.0.*
+[`Fuseraft:Updates:Check`](/fuseraft-web/reference/config/#new-releases) to `false`.
 
 ### CLI versions
 
@@ -132,4 +131,4 @@ them the same way. `Fuseraft:Cli:ReleasesUrl` points the list at a mirror instea
 
 Installs, refusals, switches and removals go to the [audit log](/fuseraft-web/guides/audit/) under
 `system`. To keep admins from changing the CLI, set `Fuseraft:Cli:Updates` to `false`: the server
-then runs `Fuseraft:Binary` only. *Added in v0.24.0.*
+then runs `Fuseraft:Binary` only.

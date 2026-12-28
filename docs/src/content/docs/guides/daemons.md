@@ -61,7 +61,7 @@ listed in [Configuration](/fuseraft-web/reference/config/#daemons).
 
 ## Use `wss://` to another machine
 
-Start the daemon with `--tls-cert` (fuseraft v1.14.0 or later).
+Start the daemon with `--tls-cert`.
 
 - A certificate from a CA this server trusts needs nothing more.
 - For a self-signed one, set `CertificateSha256` to the fingerprint `fuseraft serve` prints.
@@ -101,5 +101,5 @@ after a reconnect.
   ones. After reconnecting, the task carries on and its approval is asked again. A task interrupted
   more than three times is marked failed.
 
-A daemon older than fuseraft v1.14.0 ignores the client id. The page warns about it: there, a
+An older daemon ignores the client id. The page warns about it: there, a
 dropped connection still loses the pending approval, and a daemon restart loses the task.

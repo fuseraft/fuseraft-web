@@ -67,7 +67,6 @@ Each account picks **System**, **Light** or **Dark**: from the button beside its
 of the sidebar, which steps through them, or under **Appearance** on the Account page. System follows
 the device's setting. The choice is saved to the account, so every browser it signs in from uses it,
 and other open tabs switch along. The sign-in page uses the scheme the browser last showed.
-*Added in v0.24.0.*
 
 ## Themes
 
@@ -90,7 +89,7 @@ nothing else: each is a `#rrggbb` value, never CSS, so a theme can't change what
   [configuration export](/fuseraft-web/deploy/backups/#exporting-the-configuration).
 
 Saving, sharing, deleting and setting the default go to the [audit log](/fuseraft-web/guides/audit/)
-under `settings`; giving and taking the permission, under `user`. *Added in v0.24.0.*
+under `settings`; giving and taking the permission, under `user`.
 
 ## Two-step sign-in
 

@@ -7,13 +7,11 @@ fuseraft Command is a .NET 10 server, `fuseraft-web`, that runs the `fuseraft` C
 
 ## The fuseraft CLI
 
-Install [fuseraft](https://github.com/fuseraft/fuseraft-cli/releases) v1.13.0 or later, which speaks
+Install [fuseraft](https://github.com/fuseraft/fuseraft-cli/releases), which speaks
 wire protocol version 1. Put it on `PATH`, or point [`Fuseraft:Binary`](/fuseraft-web/reference/config/)
 at it.
 
-Daemons you [attach to](/fuseraft-web/guides/daemons/) need v1.13.0 or later too, for the attach
-WebSocket, and v1.14.0 or later for `wss://`, for picking tasks up again after a reconnect, and for
-keeping them across a daemon restart.
+Daemons you [attach to](/fuseraft-web/guides/daemons/) should run a current fuseraft too.
 
 ## A release archive
 
