@@ -43,7 +43,7 @@ form in from its settings (`provider.*`) for you to save. Its key comes along wh
 see it: in the keychain fuseraft uses (`fuseraft keychain --get`), or in the variable its settings
 name (`provider.apiKeyEnvVar`), if that's set in the server's own environment. Otherwise paste the
 key. Usually only the first account has the button, since it shares the CLI's `~/.fuseraft`; later
-accounts start with a fuseraft home of their own. *Added in v0.23.4.*
+accounts start with a fuseraft home of their own.
 
 ## 4. Chat
 

@@ -16,7 +16,7 @@ of at least 12 characters. Without it the backup can't be restored, and nobody c
 it. The file, `fuseraft-command-<date>.fcbak`, goes into `backups` in the data directory, or into
 [`Fuseraft:Backups:Directory`](/fuseraft-web/reference/config/#backups): another disk or a mounted
 share keeps your backups when this disk fails. Download each one from the list to keep a copy
-elsewhere. *Added in v0.24.0.*
+elsewhere.
 
 **Scheduled backups** run every day or every week at an hour you pick (UTC), and keep the newest few
 you choose; older scheduled backups are deleted, and backups made by hand are kept until you delete
@@ -89,7 +89,7 @@ old address; add it again on the MCP page. An audit setting set in this server's
 (`Fuseraft:Audit:*`) stays as it is, and a CLI version that isn't installed here is reported, to
 install from the [System page](/fuseraft-web/guides/more/#cli-versions). A file from a newer fuseraft
 Command is refused. Exports and imports go to the [audit log](/fuseraft-web/guides/audit/) under
-`system`. *Added in v0.24.0.*
+`system`.
 
 In the [container image](/fuseraft-web/deploy/container/) all of this is in the `/data` volume. [Upgrading](/fuseraft-web/deploy/container/#back-up-then-recreate) shows how to archive it and restore it.
 

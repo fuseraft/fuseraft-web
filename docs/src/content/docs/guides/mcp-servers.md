@@ -8,8 +8,6 @@ add them on the **MCP** page, and every account can use them. You don't set them
 and nobody needs to run `/mcp add`. fuseraft-web reaches them over Streamable HTTP, so each one runs
 once as a shared service.
 
-They need fuseraft 1.24.0 or later. Older versions ignore them, and the page says so.
-
 ## Add one
 
 Admins give each server:

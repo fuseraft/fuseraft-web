@@ -25,8 +25,7 @@ changed, which show their diff when clicked, and the tokens it used. The bar abo
 full the context window is; hover it for the chat's token totals.
 
 When the agent keeps a to-do list for longer work, it's pinned above the prompt as a checklist that
-updates as it goes, and folds to its count once everything is done. Added in v0.20.0; it needs
-fuseraft CLI 1.50.0 or later, which the container image ships.
+updates as it goes, and folds to its count once everything is done.
 
 **Changes** lists every file the chat has changed, and **Export** downloads the chat as Markdown.
 A diff is against the last commit, so it includes anything else not yet committed; it needs the
@@ -34,7 +33,7 @@ workspace to be a git repository.
 
 ## Typing
 
-- `/` opens a menu of slash commands with what each does (fuseraft v1.34.0 or later). `/help` lists
+- `/` opens a menu of slash commands with what each does. `/help` lists
   them all.
 - `@` suggests files and folders in the workspace. A file you mention goes along with your message.
 - `!command` runs a shell command in the workspace yourself, such as `!git status`, and shows its
@@ -45,7 +44,7 @@ workspace to be a git repository.
 The model's name above the chat switches the chat to another model from the profile's provider
 (`/model`), keeping the profile's key and endpoint.
 
-With fuseraft v1.20.0 or later, you can keep typing while a reply streams. A message reaches the
+You can keep typing while a reply streams. A message reaches the
 model at its next call, or starts the next turn if the reply finishes first; it's marked **queued**
 until then, and **Stop** drops it.
 `/title` and `/hitl on|off` take effect at once; other slash commands wait for the reply to end.
@@ -65,7 +64,7 @@ agent use its best judgment. The reply waits until you do; **Stop** skips the qu
 
 ## Tools
 
-With fuseraft v1.27.0 or later, the **Tools** button above the chat shows how many tools the model
+The **Tools** button above the chat shows how many tools the model
 is offered. It opens a switch for each tool category and each tool in it, for this chat only.
 **Save as default** makes new chats start with the same tools, and **Reset** goes back to your
 defaults. Tools can't be changed while a reply streams, and safe mode keeps Shell, Git and Http off
@@ -78,7 +77,7 @@ Slash commands such as `/model` or `/compact` go to the CLI, which handles them 
 terminal. See the fuseraft [REPL docs](/fuseraft-cli/repl/) for more. `/copy` puts the last reply on
 your clipboard.
 
-**Clear** (or `/clear`) starts a new chat in the same workspace. With fuseraft v1.27.0 or later, the
+**Clear** (or `/clear`) starts a new chat in the same workspace. The
 chat you leave is saved and stays in **Recent Chats**.
 
 ## Saved chats

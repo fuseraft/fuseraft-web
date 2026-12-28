@@ -53,5 +53,5 @@ launches it:
    task and start it.
 
 Edit the generated file like any other team file. See the fuseraft
-[configuration docs](/fuseraft-cli/configuration/). Sessions need fuseraft 1.28 or later for team
-files; convert an older config on the [Configs](/fuseraft-web/guides/more/#configs) page.
+[configuration docs](/fuseraft-cli/configuration/). To use an older config,
+convert it on the [Configs](/fuseraft-web/guides/more/#configs) page.

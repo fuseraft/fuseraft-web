@@ -149,7 +149,7 @@ retries and no gaps, and `verify.py` checks a log without fuseraft.
 - fuseraft-web reaches fuseraft only by running its CLI and speaking a versioned protocol, so the two
   are updated separately. The [container image](/fuseraft-web/deploy/container/) pins the CLI
   version it ships.
-- From v0.23.1, each release lists every archive's SHA-256 in `SHA256SUMS`, signed with
+- Each release lists every archive's SHA-256 in `SHA256SUMS`, signed with
   [Sigstore](https://www.sigstore.dev/) by the release build itself (keyless: the signature names
   the repository and workflow that made it, and is logged publicly), and ships a CycloneDX SBOM
   (`fuseraft-web-<version>.cdx.json`) of every package the server is built from.

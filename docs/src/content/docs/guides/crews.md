@@ -16,8 +16,6 @@ only that person answers them. A shared crew separates the three:
 - **A record under each name.** Every answer, wake, message, pause and enable is written to the bot's
   [audit log](/fuseraft-cli/bots/#the-audit-log) under the name of the person who did it.
 
-Shared crews need fuseraft CLI 1.41.0.
-
 ## Roles
 
 | Role | May |

@@ -3,8 +3,6 @@ title: Health checks and metrics
 description: /healthz and /readyz for load balancers and orchestrators, and OpenTelemetry metrics for dashboards and alerts.
 ---
 
-Added in v0.23.1.
-
 ## Health checks
 
 Two endpoints answer without signing in, and say only `Healthy` or `Unhealthy`. When a check fails,

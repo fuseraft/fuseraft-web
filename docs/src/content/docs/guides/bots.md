@@ -67,7 +67,7 @@ any shell command or is woken by GitHub events, and enables it once you confirm.
 
 **+ New Bot** creates one: a name, what it's for, its goal, whether it gets full tools or only
 reads, what wakes it, and what it may do unattended. When the project has team files in `.fuseraft/config/`, it also
-asks which teams the bot may run, and for how many minutes each team run may go (CLI 1.55.0).
+asks which teams the bot may run, and for how many minutes each team run may go.
 
 ## Team runs
 
@@ -80,15 +80,14 @@ team's last message and its events file. A bot that builds several work items at
 
 A team run that stopped before it completed (timed out, over budget, interrupted or failed) keeps its checkpoint.
 **Resume…** on it opens the bot's Wake panel with a message asking the bot to continue that run from its checkpoint
-instead of starting over, under the same approvals and budget. Edit the message if you like, then wake it. Live
-progress and **Resume…** need CLI 1.55.0.
+instead of starting over, under the same approvals and budget. Edit the message if you like, then wake it.
 
 ## Work
 
 The **Work** page is the console for a crew's [work items](/fuseraft-cli/bots/#work-items): what each station is
 building, the exception queue of items waiting on a person (answer them there), finished items with what they cost and
 how often they were sent back, and the organization policy in force. **+ Queue work** puts an item at a station; a bot
-with an `event: work` trigger wakes for it. It needs CLI 1.55.0.
+with an `event: work` trigger wakes for it.
 
 To put bots and teams together into stations that take work in, build it and review it, see
 [Build a software factory](/fuseraft-web/guides/software-factory/).
@@ -121,4 +120,3 @@ with that account's `FUSERAFT_HOME`, so the wakes land in the same inbox and log
 
 Everything on the page runs the fuseraft `bot` commands in the project, against your fuseraft
 home and in your sandbox if you have one. A project outside your workspaces is refused.
-Bots need fuseraft CLI 1.40.0. Crews, personal bots, other machines and shared crews need 1.41.0.

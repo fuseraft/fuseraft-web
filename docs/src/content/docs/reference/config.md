@@ -38,7 +38,7 @@ Audit page, with no restart. One set here wins and can't be changed there; see
 
 ## CLI versions
 
-Added in v0.24.0. See [CLI versions](/fuseraft-web/guides/more/#cli-versions).
+See [CLI versions](/fuseraft-web/guides/more/#cli-versions).
 
 | Key | Default | |
 |---|---|---|
@@ -48,7 +48,7 @@ Added in v0.24.0. See [CLI versions](/fuseraft-web/guides/more/#cli-versions).
 
 ## New releases
 
-Added in v0.24.0. See [New releases](/fuseraft-web/guides/more/#new-releases).
+See [New releases](/fuseraft-web/guides/more/#new-releases).
 
 | Key | Default | |
 |---|---|---|
@@ -57,7 +57,7 @@ Added in v0.24.0. See [New releases](/fuseraft-web/guides/more/#new-releases).
 
 ## Backups
 
-Added in v0.24.0. See [Backups](/fuseraft-web/deploy/backups/#backups-from-the-backups-page).
+See [Backups](/fuseraft-web/deploy/backups/#backups-from-the-backups-page).
 
 | Key | Default | |
 |---|---|---|

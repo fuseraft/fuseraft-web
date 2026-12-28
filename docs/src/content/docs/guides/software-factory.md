@@ -12,11 +12,6 @@ a person can unblock waits for them, with the reason.
 This guide builds a four-station factory on one repository, run by this server for a team, with every action on the
 record. It takes about half an hour, most of it deciding what each station may do.
 
-:::note
-You need fuseraft CLI 1.55.0 or later on the server: work items, the Work page, poll triggers, parallel builds, gate
-reports, organization policy, teams in the New Bot form, live team-run progress and **Resume**.
-:::
-
 ## How the pieces fit
 
 | Piece | What it is | Lives in |
