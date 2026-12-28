@@ -38,6 +38,13 @@ public sealed record WireAgentMessage
     public int?               OutputTokens        { get; init; }
     public bool               IsCompactionSummary { get; init; }
     public List<WireToolCall> ToolCalls           { get; init; } = [];
+    /// <summary>The whole prompt, cached part included; null when the provider didn't say how much was cached (CLI v1.56.0+).</summary>
+    public long?              PromptTokens        { get; init; }
+    public long?              CacheReadTokens     { get; init; }
+    public long?              CacheWriteTokens    { get; init; }
+    /// <summary>What the turn cost in dollars: list prices, or the agent's own figure when <see cref="CostReported"/>.</summary>
+    public decimal?           CostUsd             { get; init; }
+    public bool               CostReported        { get; init; }
 
     /// <summary>A routing correction the orchestrator injected, not something an agent or human said.</summary>
     public bool IsOrchestratorCorrection => AgentName == "Orchestrator";

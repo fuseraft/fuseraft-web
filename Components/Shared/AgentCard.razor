@@ -12,7 +12,15 @@
             }
             @if (Message.InputTokens is { } input && Message.OutputTokens is { } output)
             {
-                <span class="card-stat muted">in:@input.ToString("N0") out:@output.ToString("N0")</span>
+                <span class="card-stat muted">in:@((Message.PromptTokens ?? input).ToString("N0")) out:@output.ToString("N0")</span>
+            }
+            @if (Message is { CacheReadTokens: > 0 and var read, PromptTokens: > 0 and var prompt })
+            {
+                <span class="card-stat muted" title="@($"{read:N0} prompt tokens read from the provider's cache, {Message.CacheWriteTokens ?? 0:N0} written to it")">@Percent(read, prompt) cached</span>
+            }
+            @if (Message.CostUsd is { } cost)
+            {
+                <span class="card-stat card-cost" title="@(Message.CostReported ? "What the agent reported this turn cost" : "This turn at the model's list prices")">@CostFormat.Dollars(cost)@(Message.CostReported ? " reported" : "")</span>
             }
         </div>
     </div>
@@ -66,30 +74,10 @@
         }
     }
 
-    private string Rendered
-    {
-        get
-        {
-            var content = Message.Content ?? string.Empty;
-            // Escape HTML first
-            var s = System.Net.WebUtility.HtmlEncode(content);
-            // Fenced code blocks: ```lang\ncode\n```
-            s = System.Text.RegularExpressions.Regex.Replace(
-                s,
-                @"```(?:[^\n]*)&#xA;([\s\S]*?)```",
-                m => $"<pre><code>{m.Groups[1].Value}</code></pre>");
-            // Inline code
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"`([^`]+)`", "<code>$1</code>");
-            // Bold
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
-            // Newlines → <br> (but not inside pre blocks)
-            s = System.Text.RegularExpressions.Regex.Replace(
-                s,
-                @"(?<!<pre[^>]*>.*?)&#xA;(?!.*?</pre>)",
-                "<br>");
-            return s;
-        }
-    }
+    // Markdig, raw HTML off: the hand-rolled version never matched a fence, so check output showed stray backticks.
+    private string Rendered => Markdown.Render(Message.Content);
+
+    private static string Percent(long part, long whole) => $"{100.0 * part / whole:0}%";
 
     private static string FormatMs(TimeSpan t) =>
         t.TotalSeconds < 1 ? $"{(int)t.TotalMilliseconds}ms" : $"{t.TotalSeconds:F1}s";

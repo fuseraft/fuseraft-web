@@ -14,13 +14,16 @@ On **Sessions** (or the Dashboard), click **New Session** and fill in:
 - **Workspace**: the directory the agents work in. Non-admins can only pick one under their
   [workspace roots](/fuseraft-web/guides/accounts/#users-and-admins).
 - **Config File**: the team file, relative to the workspace or absolute. It defaults to
-  `.fuseraft/config/orchestration.yaml`.
+  `.fuseraft/config/orchestration.yaml`. **Browse…** lists the team files in the workspace.
 
 The session opens on its own page.
 
 ## Watch it
 
-Agent turns and tool calls stream in as they happen. Commands, file writes and agent handoffs wait
+Agent turns and tool calls stream in as they happen. Each turn shows its tokens, the share of its prompt the provider's
+cache served, and its cost, and the header shows the session's total cost. Costs are at list prices, from the CLI's
+built-in prices or the `prices` in its settings; an [outside agent](/fuseraft-web/guides/outside-agents/)'s is the cost
+it reports. Commands, file writes and agent handoffs wait
 for your approval, on the session's page and on the [HITL](/fuseraft-web/guides/approvals/) page.
 
 The Sessions list filters by status: running, succeeded, failed or cancelled. It includes past

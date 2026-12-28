@@ -58,6 +58,46 @@ USER $APP_UID
 To build the image from source: `docker build -t fuseraft-web .` in a clone. Pass
 `--build-arg FUSERAFT_CLI_VERSION=<version>` to bundle a different CLI release.
 
+## Coding agents
+
+To [govern Claude Code](/fuseraft-web/guides/outside-agents/) or another ACP agent, the image needs the agent, and
+bubblewrap for the OS sandbox fuseraft runs it in. For Claude Code, that's Node.js 22 or later and its ACP adapter:
+
+```dockerfile
+FROM ghcr.io/fuseraft/fuseraft-web:latest
+USER root
+ARG NODE_MAJOR=22
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap curl xz-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && case "$(dpkg --print-architecture)" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) exit 1 ;; esac \
+ && base="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x" \
+ && curl -fsSLO "$base/SHASUMS256.txt" \
+ && file="$(grep -o "node-v[0-9.]*-linux-$arch.tar.xz" SHASUMS256.txt | head -1)" \
+ && curl -fsSLO "$base/$file" && grep " $file\$" SHASUMS256.txt | sha256sum -c - \
+ && tar -xJf "$file" -C /usr/local --strip-components=1 --no-same-owner \
+ && rm -f "$file" SHASUMS256.txt \
+ && npm install -g @agentclientprotocol/claude-agent-acp && npm cache clean --force
+USER $APP_UID
+```
+
+Ubuntu's own `nodejs` package is too old for the adapter, hence the download from nodejs.org, checked against its
+published checksums.
+
+A container's default confinement stops bubblewrap from mounting `/proc`, so the agent won't start. With rootless
+Podman, two options let it:
+
+```bash
+podman run -d --name fuseraft-web -p 5000:5000 -v fuseraft-data:/data \
+  --security-opt label=disable --security-opt systempaths=unconfined \
+  fuseraft-web-agents
+```
+
+`label=disable` turns off the container's SELinux label and `systempaths=unconfined` stops masking parts of `/proc` and
+`/sys`. Both loosen the container a little to let the agent's own, tighter sandbox run inside it. If you'd rather not,
+set `sandbox: none` on the agent in the team file: the agent then runs with only the container around it, which can
+reach everything in `/data`, including every account's keys. Docker's defaults differ from Podman's (AppArmor, seccomp);
+check `fuseraft validate` and a first run there.
+
 ## Data and workspaces
 
 The image sets `HOME=/data`, so everything to keep is in one volume:

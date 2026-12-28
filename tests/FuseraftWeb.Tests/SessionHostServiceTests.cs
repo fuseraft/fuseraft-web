@@ -68,6 +68,36 @@ public sealed class SessionHostServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AMessage_CarriesItsTurnsCacheUseAndCost()
+    {
+        var bridge = new FakeBridge().Send(Ready());
+        _cli.Bridges.Enqueue(bridge);
+        var host = Host();
+        var id = await host.StartSessionAsync(Alice, "Build it", "/w/o.yaml", "/w");
+
+        bridge.Send(new
+        {
+            type = "agent_message",
+            message = new
+            {
+                agentName = "Coder", role = "assistant", content = "done", turnIndex = 1, inputTokens = 57148, outputTokens = 507,
+                promptTokens = 57148, cacheReadTokens = 49700, cacheWriteTokens = 7400, costUsd = 0.058m, costReported = true,
+            },
+            elapsedMs = 39500,
+        }).Send(Result(true));
+        bridge.Exit(0);
+
+        var session = host.GetSession(Alice, id)!;
+        await Wait.UntilAsync(() => session.Status == SessionStatus.Succeeded, "the session to finish");
+        var message = session.SnapshotEvents().Single(e => e.Type == "message").Message!;
+        Assert.Equal(49700, message.CacheReadTokens);
+        Assert.Equal(7400, message.CacheWriteTokens);
+        Assert.Equal(57148, message.PromptTokens);
+        Assert.Equal(0.058m, message.CostUsd);
+        Assert.True(message.CostReported);
+    }
+
+    [Fact]
     public async Task ResultBeforeReady_IsTheStartError()
     {
         _cli.Bridges.Enqueue(new FakeBridge().Send(Result(false, "Config error: not found")));
