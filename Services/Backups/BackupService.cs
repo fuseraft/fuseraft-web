@@ -181,7 +181,7 @@ public sealed class BackupService(IOptions<WebOptions> web, IOptions<BackupOptio
         var entries = Gather(includeWorkspaces, firstHomeOutside ? firstHome : null).ToList();
         var manifest = new BackupManifest
         {
-            WebVersion = SystemInfo.WebVersion,
+            WebVersion = WebVersion,
             Created = DateTimeOffset.UtcNow,
             CreatedBy = by.Name,
             DataDirectory = Data,
@@ -193,7 +193,7 @@ public sealed class BackupService(IOptions<WebOptions> web, IOptions<BackupOptio
             Bytes = entries.Sum(e => e.Size),
         };
         using var file = File.Create(path);
-        using (var sealing = BackupCrypto.Encrypt(file, passphrase, SystemInfo.WebVersion))
+        using (var sealing = BackupCrypto.Encrypt(file, passphrase, WebVersion))
         using (var gzip = new GZipStream(sealing, CompressionLevel.Optimal))
         using (var tar = new TarWriter(gzip, TarEntryFormat.Pax))
         {
