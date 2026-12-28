@@ -3,6 +3,7 @@
 @inject SessionHostService SessionService
 @inject NavigationManager Nav
 @inject WorkspaceService WorkspaceService
+@inject ConfigService ConfigService
 @using Microsoft.AspNetCore.WebUtilities
 
 <PageTitle>Sessions — fuseraft Command</PageTitle>
@@ -41,7 +42,27 @@
             </div>
             <div class="form-group">
                 <label class="form-label">Config File</label>
-                <input @bind="_newConfig" class="input" placeholder=".fuseraft/config/orchestration.yaml" />
+                <div class="input-with-btn">
+                    <input @bind="_newConfig" class="input" placeholder=".fuseraft/config/orchestration.yaml" />
+                    <button class="btn btn-sm" @onclick="ToggleConfigsAsync" disabled="@string.IsNullOrWhiteSpace(_newWorkspace)"
+                            title="List the team files in the workspace">Browse…</button>
+                </div>
+                @if (_configs is not null)
+                {
+                    <div class="config-picker">
+                        @if (_configs.Count == 0)
+                        {
+                            <p class="muted small">@(_configsError ?? "No team files in this workspace.")</p>
+                        }
+                        @foreach (var c in _configs)
+                        {
+                            <button class="config-pick" @onclick="() => PickConfig(c)" disabled="@(c.Error is not null)" title="@(c.Error ?? c.Path)">
+                                <code>@Relative(c.Path)</code>
+                                <span class="muted small">@(c.Error is not null ? "doesn't load" : c.Name)</span>
+                            </button>
+                        }
+                    </div>
+                }
                 <p class="form-hint">
                     Relative to the workspace, or an absolute path.
                     @if (!string.IsNullOrWhiteSpace(_newWorkspace) && !string.IsNullOrWhiteSpace(_newConfig)
@@ -143,7 +164,35 @@
     private void CloseDialog()       { _showNew = false; _showDirPicker = false; _startError = null; StateHasChanged(); }
     private void TogglePicker()      { _showDirPicker = !_showDirPicker; StateHasChanged(); }
     private void ClosePicker()       { _showDirPicker = false; StateHasChanged(); }
-    private void OnDirSelected(string path) { _newWorkspace = path; _showDirPicker = false; WorkspaceService.Set(path); StateHasChanged(); }
+    private void OnDirSelected(string path) { _newWorkspace = path; _showDirPicker = false; _configs = null; WorkspaceService.Set(path); StateHasChanged(); }
+
+    private List<WireConfigSummary>? _configs;
+    private string? _configsError;
+
+    private async Task ToggleConfigsAsync()
+    {
+        if (_configs is not null) { _configs = null; return; }
+        _configsError = null;
+        try
+        {
+            // config --list tries every YAML and JSON file; one that doesn't load is shown only where team files live.
+            _configs = [.. (await ConfigService.ListConfigsAsync(_newWorkspace.Trim()))
+                .Where(c => c.Error is null || Relative(c.Path).Split('/', '\\').Contains(".fuseraft"))];
+        }
+        catch (Exception ex) when (ex is FuseraftCliException or UnauthorizedAccessException or ArgumentException)
+        {
+            _configs = [];
+            _configsError = ex.Message;
+        }
+    }
+
+    private void PickConfig(WireConfigSummary c) { _newConfig = Relative(c.Path); _configs = null; }
+
+    private string Relative(string path)
+    {
+        var rel = Path.GetRelativePath(_newWorkspace.Trim(), path);
+        return rel.StartsWith("..", StringComparison.Ordinal) ? path : rel;
+    }
 
     private async Task StartAsync()
     {

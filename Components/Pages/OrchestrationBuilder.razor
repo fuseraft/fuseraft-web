@@ -141,7 +141,7 @@
                 </div>
                 <div class="form-group">
                     <label class="form-label">Model <span class="form-optional">(optional)</span></label>
-                    <input class="input" @bind="_model" list="builder-models" placeholder="Detected from your API keys" />
+                    <input class="input" @bind="_model" list="builder-models" placeholder="Detected from your API keys, or pick a profile's model" />
                     <datalist id="builder-models">
                         @foreach (var p in _profiles) { <option value="@p.ModelId">@p.Name</option> }
                     </datalist>
@@ -204,6 +204,12 @@
         _workspace = WorkspaceService.Current;
         if (RendererInfo.IsInteractive) WorkspaceService.Changed += OnWorkspaceChanged;
         _profiles = await ProfileService.ListAsync();
+        // The model you saved, rather than whatever init would guess from keys this server may not have.
+        if (_profiles.FirstOrDefault() is { } first)
+        {
+            _model    = first.ModelId;
+            _endpoint = first.Endpoint;
+        }
         _recentConfigs = SessionHostService.GetSessions(Current.User)
             .Where(s => !string.IsNullOrEmpty(s.ConfigPath) && File.Exists(s.ConfigPath))
             .DistinctBy(s => s.ConfigPath, StringComparer.OrdinalIgnoreCase)

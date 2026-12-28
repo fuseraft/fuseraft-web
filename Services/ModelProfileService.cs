@@ -106,14 +106,19 @@ public sealed class ModelProfileService
 
     /// <summary>
     /// Every profile's key as <see cref="ModelProfile.ApiKeyEnvVar"/>, for the environment of a process this user
-    /// starts, so a config's <c>apiKeyEnvVar: FUSERAFT_PROFILE_{id}_KEY</c> resolves.
+    /// starts, so a config's <c>apiKeyEnvVar: FUSERAFT_PROFILE_{id}_KEY</c> resolves; and the first one for each provider's
+    /// own API under <see cref="ModelProfile.ProviderKeyEnvVar"/> too, for a team that names no key and an outside agent.
     /// </summary>
     public async Task<Dictionary<string, string>> KeyEnvironmentAsync()
     {
         var env = new Dictionary<string, string>();
         foreach (var p in await ListAsync())
             if (await RetrieveKeyAsync(p.Id) is { Length: > 0 } key)
+            {
                 env[p.ApiKeyEnvVar] = key;
+                // The first profile for a provider's own API also lends it the provider's usual name.
+                if (p.ProviderKeyEnvVar is { } usual) env.TryAdd(usual, key);
+            }
         return env;
     }
 

@@ -18,6 +18,10 @@ Credential Manager. Without one, they go in a mode-600 file in your fuseraft hom
 reaches only the processes you start:
 
 - as `FUSERAFT_PROFILE_{id}_KEY` for sessions, so `apiKeyEnvVar:` in a config resolves it;
+- for sessions, the first profile for each provider's own API also under the provider's usual name (`ANTHROPIC_API_KEY`,
+  `OPENAI_API_KEY`, `XAI_API_KEY`, `GOOGLE_AI_API_KEY`, `MISTRAL_API_KEY`), so a team that names no key, and an outside
+  agent such as [Claude Code](/fuseraft-web/guides/outside-agents/), find it. A profile with another endpoint, such as a
+  gateway, doesn't lend its key a vendor's name;
 - as `FUSERAFT_API_KEY` for chats.
 
 ## Defaults

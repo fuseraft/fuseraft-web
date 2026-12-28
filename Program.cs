@@ -188,7 +188,7 @@ builder.Services.AddScoped(sp => new MemoryService(UserCli(sp)));
 builder.Services.AddScoped(sp => new SettingsService(UserCli(sp), sp.GetRequiredService<ServerAudit>()));
 builder.Services.AddScoped(sp => new ScheduleService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>(), sp.GetRequiredService<ServerAudit>()));
 builder.Services.AddScoped<ConfigFiles>();
-builder.Services.AddScoped(sp => new ConfigService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
+builder.Services.AddScoped(sp => new ConfigService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>(), sp.GetRequiredService<ModelProfileService>()));
 builder.Services.AddScoped(sp => new OrchestrationTemplateService(UserCli(sp), sp.GetRequiredService<WorkspaceAccess>()));
 builder.Services.AddScoped(sp => sp.GetRequiredService<ModelProfileRegistry>().For(sp.GetRequiredService<CurrentUser>().User));
 builder.Services.AddScoped(sp => new ModelCatalogService(UserCli(sp), sp.GetRequiredService<ModelProfileService>()));

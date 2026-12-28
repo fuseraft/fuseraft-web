@@ -71,4 +71,14 @@ public class MarkdownTests
         Assert.Contains("<a href=\"https://fuseraft.ai\">docs</a>", html);
         Assert.Contains("<a href=\"https://fuseraft.ai/web\">", html);
     }
+
+    [Fact]
+    public void ACheckStepsOutput_IsACodeBlock_WithNoStrayBackticks()
+    {
+        var html = Markdown.Render("Check `npm test` passed in 0.6s.\n\n```\n> cart@1.0.0 test\n✔ multiplies price by quantity\n```\n\nReviewer");
+
+        Assert.Contains("<pre><code>&gt; cart@1.0.0 test", html);
+        Assert.Contains("<code>npm test</code>", html);
+        Assert.DoesNotContain("``", html);
+    }
 }

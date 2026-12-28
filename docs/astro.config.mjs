@@ -29,6 +29,7 @@ export default defineConfig({
 						'guides/audit',
 						'guides/single-sign-on',
 						'guides/sessions',
+						'guides/outside-agents',
 						'guides/chat',
 						'guides/approvals',
 						'guides/notifications',

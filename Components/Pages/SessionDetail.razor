@@ -35,6 +35,10 @@
                 <span> · Ended @_session.EndedAt.Value.LocalDateTime.ToString("HH:mm")</span>
             }
             <span> · Duration @_session.DurationLabel</span>
+            @if (RunCost is { } cost)
+            {
+                <span title="What the turns so far cost: list prices for fuseraft's own agents, an outside agent's own figure for its turns"> · Cost @CostFormat.Dollars(cost)</span>
+            }
         </p>
         @if (!string.IsNullOrEmpty(_session.WorkingDirectory))
         {
@@ -77,6 +81,9 @@
 
 @code {
     [Parameter] public string SessionId { get; set; } = string.Empty;
+
+    private decimal? RunCost =>
+        _events.Select(e => e.Message?.CostUsd).Where(c => c is not null).Aggregate((decimal?)null, (sum, c) => (sum ?? 0) + c);
 
     private bool _loading = true;
     private bool _resuming;
