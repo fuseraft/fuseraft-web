@@ -33,8 +33,8 @@ workspace to be a git repository.
 
 ## Typing
 
-- `/` opens a menu of slash commands with what each does. `/help` lists
-  them all.
+- `/` opens a menu of slash commands with what each does. `/help` shows what you can do, and `/help all`
+  lists every command.
 - `@` suggests files and folders in the workspace. A file you mention goes along with your message.
 - `!command` runs a shell command in the workspace yourself, such as `!git status`, and shows its
   output. It isn't sent to the model.

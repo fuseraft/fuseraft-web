@@ -18,7 +18,7 @@ public sealed class PluginCatalogService(FuseraftCli cli)
     // Plugin-level descriptions derived from the registry XML doc.
     private static readonly Dictionary<string, string> _descriptions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Changes"]       = "Read-only view of the session change log written by the orchestrator.",
+        ["Changes"]       = "Read-only view of the session change log written during a team run.",
         ["Chatroom"]      = "Shared append-only message log for agent-to-agent coordination.",
         ["CodeExecution"] = "Docker-backed sandboxed execution and persistent REPL sessions for Python and Node.js.",
         ["Document"]      = "Extract text and metadata from PDF, DOCX, PPTX, and XLSX files.",

@@ -38,12 +38,12 @@
                                OnSelect="OnDirSelected"
                                OnClose="ClosePicker" />
                 }
-                <p class="form-hint">Absolute path to the directory where the orchestration runs.</p>
+                <p class="form-hint">Absolute path to the directory where the team runs.</p>
             </div>
             <div class="form-group">
-                <label class="form-label">Config File</label>
+                <label class="form-label">Team File</label>
                 <div class="input-with-btn">
-                    <input @bind="_newConfig" class="input" placeholder=".fuseraft/config/orchestration.yaml" />
+                    <input @bind="_newConfig" class="input" placeholder="@TeamFile.Default" />
                     <button class="btn btn-sm" @onclick="ToggleConfigsAsync" disabled="@string.IsNullOrWhiteSpace(_newWorkspace)"
                             title="List the team files in the workspace">Browse…</button>
                 </div>
@@ -64,11 +64,10 @@
                     </div>
                 }
                 <p class="form-hint">
-                    Relative to the workspace, or an absolute path.
-                    @if (!string.IsNullOrWhiteSpace(_newWorkspace) && !string.IsNullOrWhiteSpace(_newConfig)
-                         && !Path.IsPathRooted(_newConfig))
+                    Relative to the workspace, or an absolute path. Blank uses the workspace's team file.
+                    @if (!string.IsNullOrWhiteSpace(_newWorkspace) && !Path.IsPathRooted(ConfigToRun))
                     {
-                        <span class="resolved-path">→ @Path.Combine(_newWorkspace.Trim(), _newConfig.Trim())</span>
+                        <span class="resolved-path">→ @Path.Combine(_newWorkspace.Trim(), ConfigToRun)</span>
                     }
                 </p>
             </div>
@@ -113,7 +112,7 @@
     private bool   _starting      = false;
     private string _newTask       = string.Empty;
     private string _newWorkspace  = string.Empty;
-    private string _newConfig     = ".fuseraft/config/orchestration.yaml";
+    private string _newConfig     = string.Empty;
     private string? _startError;
     private string? _listError;
     private string _filter = "All";
@@ -186,6 +185,9 @@
         }
     }
 
+    /// <summary>The team file to run: the one typed or picked, else the workspace's own.</summary>
+    private string ConfigToRun => string.IsNullOrWhiteSpace(_newConfig) ? TeamFile.In(_newWorkspace.Trim()) : _newConfig.Trim();
+
     private void PickConfig(WireConfigSummary c) { _newConfig = Relative(c.Path); _configs = null; }
 
     private string Relative(string path)
@@ -209,7 +211,7 @@
         try
         {
             var id = await SessionService.StartSessionAsync(Current.User, 
-                _newTask.Trim(), _newConfig.Trim(), _newWorkspace.Trim());
+                _newTask.Trim(), ConfigToRun, _newWorkspace.Trim());
             _showNew = false;
             Nav.NavigateTo($"/sessions/{id}");
         }

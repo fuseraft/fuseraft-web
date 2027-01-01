@@ -1,6 +1,6 @@
 ---
 title: MCP servers
-description: Add MCP tool servers once, for every account's chats and orchestrations, over Streamable HTTP.
+description: Add MCP tool servers once, for every account's chats and team runs, over Streamable HTTP.
 ---
 
 An MCP server gives agents tools of its own: a database, a ticket tracker, a search index. Admins
@@ -32,7 +32,7 @@ admins see the controls.
 
 - **Chats** connect every server that's on when they start. A server that's down makes the chat
   print a warning, and it carries on without that server's tools.
-- **Orchestrations**, run from Sessions or the Schedule, connect a server only when one of their
+- **Team runs**, from Sessions or the Schedule, connect a server only when one of their
   agents lists its name under `tools`:
 
   ```yaml

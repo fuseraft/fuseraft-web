@@ -61,8 +61,8 @@ then run in your own fuseraft home with your own model key.
 
 ## 2. Make the build team
 
-Open **Orchestration Builder**, choose the **swe** template, set the workspace to the repository and the config file to
-`.fuseraft/config/swe.yaml`, and generate it. Then **Validate** it on the **Configs** page.
+Open **Team Builder**, choose the **swe** template, set the workspace to the repository and the team file to
+`.fuseraft/config/swe.yaml`, and generate it. Then **Validate** it on the **Team Files** page.
 
 `swe` is a gated flow: a Preflight check, a Planner whose brief a PlannerCritic must approve, a Developer, a Tester whose
 test report must show real passing commands, and a Reviewer, with a Verifier on hand. Each handoff waits for its gates.
@@ -292,7 +292,7 @@ note:
 | Cost | Work page: tokens per item, and per done item |
 | Wall time, and time waiting on a person | Work page: time to done, and how long each item waited in the exception queue |
 | Rework | Work page: returns per item, and the share of done items sent back |
-| Each time a person stepped in, and why | the exception queue, the inbox and the audit log: a hand-off lost or out of order is orchestration; a change that passed a gate but was wrong is verification |
+| Each time a person stepped in, and why | the exception queue, the inbox and the audit log: a hand-off lost or out of order is the team's flow; a change that passed a gate but was wrong is verification |
 
 The last one tells you where to spend effort next: more stations and better hand-offs, or stronger gates.
 
