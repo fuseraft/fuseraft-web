@@ -8,7 +8,7 @@ using fuseraft.Web.Services.Users;
 namespace fuseraft.Web.Services;
 
 /// <summary>
-/// Runs orchestration sessions as <c>fuseraft run --bridge</c> child processes — one per session — and
+/// Runs team runs as <c>fuseraft run --bridge</c> child processes — one per session — and
 /// turns their JSONL events into <see cref="SessionEvent"/>s for the Blazor pages. Past sessions come
 /// from <c>fuseraft sessions --json</c> in each user's fuseraft home; their messages are fetched on demand
 /// with <c>--show</c>. Every session belongs to the account that started it (<see cref="WebUser.CanAccess"/>).

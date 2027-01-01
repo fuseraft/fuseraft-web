@@ -4,17 +4,17 @@
 @inject WorkspaceService WorkspaceService
 @inject IJSRuntime JS
 
-<PageTitle>Configs — fuseraft Command</PageTitle>
+<PageTitle>Team Files — fuseraft Command</PageTitle>
 
 <div class="page-header">
-    <h1>Config Files</h1>
+    <h1>Team Files</h1>
 </div>
 
 <div class="form-group" style="max-width:680px">
     <label class="form-label">Directory or File Path</label>
     <div class="input-with-btn">
         <input @bind="_path" @bind:event="oninput" class="input"
-               placeholder="/path/to/project or /path/to/config.yaml" />
+               placeholder="/path/to/project or /path/to/team.yaml" />
         <button class="btn btn-sm" @onclick="TogglePicker">Browse…</button>
         <button class="btn btn-sm btn-primary" @onclick="SearchAsync">Scan</button>
     </div>
@@ -39,7 +39,7 @@ else if (_configs is not null)
     {
         <div class="empty-state">
             <div class="empty-icon">🗂</div>
-            <p>No config files found.</p>
+            <p>No team files found.</p>
             <p class="muted">Only <code>.yaml</code>, <code>.yml</code>, and <code>.json</code> files are scanned.</p>
         </div>
     }
@@ -173,7 +173,7 @@ else if (_validation is not null)
         await SearchAsync();
         var target = Path.GetFullPath(EditPath);
         if (_configs?.FirstOrDefault(c => c.Path == target) is { } cfg) Edit(cfg);
-        else if (_error is null) _error = $"{EditPath} isn't a config file in {_path}.";
+        else if (_error is null) _error = $"{EditPath} isn't a team file in {_path}.";
     }
 
     private async Task EditAsync(WireConfigSummary cfg)

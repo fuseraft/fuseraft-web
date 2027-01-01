@@ -1,3 +1,4 @@
+@page "/team/builder"
 @page "/orchestration/builder"
 @implements IDisposable
 @inject OrchestrationTemplateService TemplateService
@@ -7,10 +8,10 @@
 @inject ConfigService ConfigService
 @inject SessionHostService SessionHostService
 
-<PageTitle>Orchestration Builder — fuseraft Command</PageTitle>
+<PageTitle>Team Builder — fuseraft Command</PageTitle>
 
 <div class="page-header">
-    <h1>Orchestration Builder</h1>
+    <h1>Team Builder</h1>
 </div>
 
 <div class="builder-steps">
@@ -131,8 +132,8 @@
             @if (_selectedRecent is null && _generated is null)
             {
                 <div class="form-group">
-                    <label class="form-label">Config File</label>
-                    <input class="input" @bind="_configRelPath" placeholder=".fuseraft/config/orchestration.yaml" />
+                    <label class="form-label">Team File</label>
+                    <input class="input" @bind="_configRelPath" placeholder="@TeamFile.Default" />
                     @if (!string.IsNullOrWhiteSpace(_workspace) && !string.IsNullOrWhiteSpace(_configRelPath)
                          && !Path.IsPathRooted(_configRelPath))
                     {
@@ -186,7 +187,7 @@
     private IReadOnlyList<ModelProfile> _profiles = [];
 
     private string  _workspace     = string.Empty;
-    private string  _configRelPath = ".fuseraft/config/orchestration.yaml";
+    private string  _configRelPath = TeamFile.Default;
     private string  _model         = string.Empty;
     private string  _endpoint      = string.Empty;
     private bool    _force;

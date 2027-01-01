@@ -296,11 +296,11 @@ else
                         <ul class="repl-welcome-tips">
                             @if (session.Commands.Count > 0)
                             {
-                                <li><kbd>/</kbd> opens the command menu, and <a href="" @onclick='() => SendNow("/help")' @onclick:preventDefault>/help</a> lists every command.</li>
+                                <li><kbd>/</kbd> opens the command menu, and <a href="" @onclick='() => SendNow("/help all")' @onclick:preventDefault>/help all</a> lists every command.</li>
                             }
                             else
                             {
-                                <li><a href="" @onclick='() => SendNow("/help")' @onclick:preventDefault>/help</a> lists every slash command.</li>
+                                <li><a href="" @onclick='() => SendNow("/help all")' @onclick:preventDefault>/help all</a> lists every slash command.</li>
                             }
                             @if (session.Cwd is not null)
                             {

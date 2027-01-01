@@ -59,9 +59,9 @@ Every plugin fuseraft's agents can use, with its functions.
 Reference documents attached to a workspace for agents to read: a file or directory, with a name and
 a description. See the fuseraft [context store docs](/fuseraft-cli/context-store/).
 
-## Configs
+## Team files
 
-Scan a directory for team files and validate them with `fuseraft validate`. A file that doesn't load
+On **Team Files**, scan a directory for team files and validate them with `fuseraft validate`. A file that doesn't load
 shows as **doesn't load**; validate it to see why. A config in the old `Orchestration:` format is no
 longer supported and must be rewritten as a team file. See the fuseraft
 [configuration docs](/fuseraft-cli/configuration/).

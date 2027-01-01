@@ -897,7 +897,7 @@ code, pre, .mono { font-family: var(--mono); }
 .link-subtle { font-size: 13px; color: var(--muted); }
 .link-subtle:hover { color: var(--accent); text-decoration: none; }
 
-/* ===== Orchestration Builder ===== */
+/* ===== Team Builder ===== */
 .builder-steps {
   display: flex;
   gap: 8px;
@@ -972,7 +972,7 @@ code, pre, .mono { font-family: var(--mono); }
   color: var(--muted);
 }
 
-/* Orchestration visual canvas */
+/* Team visual canvas */
 .orch-canvas-section {
   display: grid;
   grid-template-columns: 1fr 380px;
@@ -1483,7 +1483,7 @@ code, pre, .mono { font-family: var(--mono); }
   white-space: nowrap;
 }
 
-/* ===== Orchestration Builder — saved config cards ===== */
+/* ===== Team Builder — saved team file cards ===== */
 .saved-config-path {
   font-family: var(--mono);
   font-size: 10px;

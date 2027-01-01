@@ -16,7 +16,7 @@ the run. How it works in depth is in the CLI's
 2. On **Builder**, pick **Governed Coding Agent**, choose the workspace, and click **Generate**. The model comes from your
    first profile. The team is a fuseraft Planner that writes a brief, Claude Code as the Coder, a check that runs the
    tests, and a fuseraft Reviewer.
-3. On **Sessions**, click **New Session**, give the task, and pick the team file with **Browse…** next to **Config File**.
+3. On **Sessions**, click **New Session**, give the task, and pick the team file with **Browse…** next to **Team File**.
 
 ![The Orchestration Builder after generating the Governed Coding Agent team: it is valid, Planner → Coder → Tests → Reviewer, and its model is claude-sonnet-5-5 from the profile](../../../assets/outside-agents/generated-team.png)
 
@@ -27,7 +27,7 @@ No edits to the team file are needed. Command gives each run your profile's key 
 profile for a gateway or another server keeps its key to its own variable, `FUSERAFT_PROFILE_{id}_KEY`, so it never reaches
 the vendor's API.
 
-To change how the agent runs, edit the team file on **Configs**: `acpAgent.command`, `sandbox`, `writable`, `env`, `mode`
+To change how the agent runs, edit the team file on **Team Files**: `acpAgent.command`, `sandbox`, `writable`, `env`, `mode`
 and `timeoutSeconds` are described in the CLI's
 [configuration reference](https://github.com/fuseraft/fuseraft-cli/blob/main/docs/configuration.md#acpagent).
 
@@ -39,7 +39,7 @@ The agent runs on the server Command runs on, as the account Command runs as:
   `npm install -g @agentclientprotocol/claude-agent-acp`. Install it where the service finds it: a service doesn't read
   your shell's PATH, so an npm prefix in your home (`~/.npm-global/bin`) isn't on it. Install it system-wide
   (`sudo npm install -g --prefix /usr/local @agentclientprotocol/claude-agent-acp`), add its folder to the service's PATH,
-  or give the full path in `acpAgent.command`. **Validate** on Configs says when it can't find it.
+  or give the full path in `acpAgent.command`. **Validate** on Team Files says when it can't find it.
 - **bubblewrap** (`bwrap`) on Linux, for the OS sandbox the agent works in. macOS has its sandbox built in. Without one,
   the run stops and says so, rather than run the agent unsandboxed; `sandbox: none` in the team file opts out.
 - **A key**, from a profile as above, or a Claude Code sign-in for the server's account.
