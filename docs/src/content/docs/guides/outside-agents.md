@@ -18,9 +18,9 @@ the run. How it works in depth is in the CLI's
    tests, and a fuseraft Reviewer.
 3. On **Sessions**, click **New Session**, give the task, and pick the team file with **Browse…** next to **Team File**.
 
-![The Orchestration Builder after generating the Governed Coding Agent team: it is valid, Planner → Coder → Tests → Reviewer, and its model is claude-sonnet-5-5 from the profile](../../../assets/outside-agents/generated-team.png)
+![The Team Builder after generating the Governed Coding Agent team: it is valid, Planner → Coder → Tests → Reviewer, and its model is claude-sonnet-5-5 from the profile](../../../assets/outside-agents/generated-team.png)
 
-![The New Session dialog with the team-file list open under Config File: the workspace's orchestration.yaml, the Governed Coding Agent team](../../../assets/outside-agents/new-session-browse.png)
+![The New Session dialog with the team-file list open under Team File: the workspace's team.yaml, the Governed Coding Agent team](../../../assets/outside-agents/new-session-browse.png)
 
 No edits to the team file are needed. Command gives each run your profile's key under its usual name
 (`ANTHROPIC_API_KEY` for an Anthropic profile), which is where both fuseraft's agents and Claude Code look for it. A
