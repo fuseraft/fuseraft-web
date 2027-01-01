@@ -63,7 +63,7 @@ Each turn shows its tokens, how much of the prompt the provider's cache served, 
 session's total. A fuseraft agent's cost is at the model's list price. Claude Code's is the cost it reports, marked
 **reported**.
 
-![A completed session costing $0.095: the Planner's turn 83% cached at $0.020, Claude Code's turn 87% cached at $0.056 reported, and the check passing npm test](../../../assets/outside-agents/run-complete.png)
+![A completed session costing $0.117: the Planner's turn 65% cached at $0.030, Claude Code's turn 87% cached at $0.057 reported, and the check passing npm test](../../../assets/outside-agents/run-complete.png)
 
 ## What's checked
 
